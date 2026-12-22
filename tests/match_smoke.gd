@@ -26,6 +26,12 @@ func _run_match_smoke_test() -> void:
         quit(1)
         return
 
+    var pass_button := match_root.get_node_or_null("HUD/PassButton") as Button
+    if pass_button == null:
+        push_error("SMOKE TEST FAILED: pass button is missing")
+        quit(1)
+        return
+
     var ball := match_root.get_node_or_null("WaterPoloBall") as MeshInstance3D
     if ball == null or ball.mesh == null:
         push_error("SMOKE TEST FAILED: water polo ball is missing")
@@ -38,5 +44,5 @@ func _run_match_smoke_test() -> void:
         quit(1)
         return
 
-    print("MATCH SMOKE TEST PASSED: camera, HUD, arena meshes and water polo ball created")
+    print("MATCH SMOKE TEST PASSED: closer camera, HUD, pass control, arena meshes and water polo ball created")
     quit(0)
