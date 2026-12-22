@@ -95,8 +95,11 @@ func _process(delta: float) -> void:
     _update_camera()
     _try_pick_up_ball()
     if has_ball and controlled_player and match_ball:
-        # Keep possession visibly in the raised passing hand, clear of the water.
-        match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
+        # While swimming, push the ball ahead on the surface; when stationary, hold it high for a pass.
+        var carrying_offset := Vector3(0.0, 0.43, -1.05) if move_vector.length() > 0.12 else Vector3(0.64, 1.12, -0.24)
+        if move_vector.length() > 0.12:
+            carrying_offset.x = 0.20 * sin(match_time * 7.0)
+        match_ball.global_position = controlled_player.to_global(carrying_offset)
     elif ball_in_flight and match_ball:
         match_ball.position += ball_velocity * delta
         if pass_target and match_ball.position.distance_to(pass_target.position + Vector3(0, 0.55, -0.12)) < 0.9:
@@ -512,6 +515,22 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
     _organic_part(root, "HipLeft", Vector3(-0.19, -0.06, 0.01), Vector3(0.17, 0.28, 0.16), skin_dark)
     _organic_part(root, "HipRight", Vector3(0.19, -0.06, 0.01), Vector3(0.17, 0.28, 0.16), skin_dark)
 
+    # Legs sit mostly below the surface and kick alternately to keep the swimmer moving.
+    var left_leg := Node3D.new()
+    left_leg.name = "LegLeft"
+    left_leg.position = Vector3(-0.19, -0.12, 0.02)
+    root.add_child(left_leg)
+    _capsule_part(left_leg, "Thigh", 0.105, 0.46, Vector3(0, -0.22, 0.0), skin)
+    _capsule_part(left_leg, "Shin", 0.075, 0.42, Vector3(0, -0.55, -0.04), skin_light)
+    var left_foot := _organic_part(left_leg, "Foot", Vector3(0, -0.77, -0.12), Vector3(0.12, 0.07, 0.23), skin)
+    var right_leg := Node3D.new()
+    right_leg.name = "LegRight"
+    right_leg.position = Vector3(0.19, -0.12, 0.02)
+    root.add_child(right_leg)
+    _capsule_part(right_leg, "Thigh", 0.105, 0.46, Vector3(0, -0.22, 0.0), skin)
+    _capsule_part(right_leg, "Shin", 0.075, 0.42, Vector3(0, -0.55, -0.04), skin_light)
+    _organic_part(right_leg, "Foot", Vector3(0, -0.77, -0.12), Vector3(0.12, 0.07, 0.23), skin)
+
     # Neck, head and facial landmarks oriented toward the front (-Z).
     _organic_part(root, "Neck", Vector3(0, 1.18, 0), Vector3(0.145, 0.20, 0.145), skin)
     _organic_part(root, "Head", Vector3(0, 1.42, -0.012), Vector3(0.225, 0.29, 0.195), skin_light)
@@ -612,15 +631,17 @@ func _animate_players() -> void:
     for i in range(home_players.size()):
         var player := home_players[i]
         var moving := player == controlled_player and move_vector.length() > 0.12
-        player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
+        player.position.y = -0.22 + 0.025 * sin(match_time * 2.1 + float(i))
         if player != controlled_player and move_vector.length() < 0.1:
             player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
         var left_arm := player.get_node_or_null("ArmLeft") as Node3D
         var right_arm := player.get_node_or_null("ArmRight") as Node3D
         var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
         var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
+        var left_leg := player.get_node_or_null("LegLeft") as Node3D
+        var right_leg := player.get_node_or_null("LegRight") as Node3D
         if moving:
-            # Alternating front-crawl recovery and underwater pull.
+            # Alternating front-crawl recovery and underwater pull, with a continuous flutter kick.
             var phase := match_time * 7.0 + float(i) * 0.35
             if left_arm:
                 left_arm.rotation.z = 0.12 + 0.88 * sin(phase)
@@ -632,6 +653,10 @@ func _animate_players() -> void:
                 left_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase))
             if right_elbow:
                 right_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase + PI))
+            if left_leg:
+                left_leg.rotation.x = 0.42 * sin(phase + PI)
+            if right_leg:
+                right_leg.rotation.x = 0.42 * sin(phase)
             player.rotation.z = 0.045 * sin(phase)
         elif player == controlled_player and has_ball:
             # Ready-to-pass pose: right arm lifted with the ball held above the surface.
@@ -647,6 +672,10 @@ func _animate_players() -> void:
                 right_elbow.rotation.z = -0.48
             player.rotation.z = 0.0
         else:
+            if left_leg:
+                left_leg.rotation.x = 0.12 * sin(match_time * 2.2 + float(i))
+            if right_leg:
+                right_leg.rotation.x = 0.12 * sin(match_time * 2.2 + float(i) + PI)
             # Gentle treading-water motion while waiting for play.
             var phase_idle := match_time * 2.4 + float(i)
             if left_arm:
@@ -663,13 +692,19 @@ func _animate_players() -> void:
 
     for i in range(away_players.size()):
         var player := away_players[i]
-        player.position.y = 0.035 * sin(match_time * 2.0 + float(i) + 1.0)
+        player.position.y = -0.22 + 0.025 * sin(match_time * 2.0 + float(i) + 1.0)
         player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(i))
         var left_arm := player.get_node_or_null("ArmLeft") as Node3D
         var right_arm := player.get_node_or_null("ArmRight") as Node3D
         var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
         var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
         var phase := match_time * 6.5 + float(i) * 0.4
+        var left_leg := player.get_node_or_null("LegLeft") as Node3D
+        var right_leg := player.get_node_or_null("LegRight") as Node3D
+        if left_leg:
+            left_leg.rotation.x = 0.40 * sin(phase + PI)
+        if right_leg:
+            right_leg.rotation.x = 0.40 * sin(phase)
         if left_arm:
             left_arm.rotation.z = 0.10 + 0.82 * sin(phase)
             left_arm.rotation.x = 0.30 * cos(phase)
