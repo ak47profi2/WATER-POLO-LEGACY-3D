@@ -26,11 +26,17 @@ func _run_match_smoke_test() -> void:
         quit(1)
         return
 
+    var ball := match_root.get_node_or_null("WaterPoloBall") as MeshInstance3D
+    if ball == null or ball.mesh == null:
+        push_error("SMOKE TEST FAILED: water polo ball is missing")
+        quit(1)
+        return
+
     var meshes := match_root.find_children("*", "MeshInstance3D", true, false)
     if meshes.size() < 10:
         push_error("SMOKE TEST FAILED: arena/player meshes were not created")
         quit(1)
         return
 
-    print("MATCH SMOKE TEST PASSED: camera, HUD and arena meshes created")
+    print("MATCH SMOKE TEST PASSED: camera, HUD, arena meshes and water polo ball created")
     quit(0)
