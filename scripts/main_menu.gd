@@ -72,4 +72,34 @@ func _refresh_team() -> void:
         label.text = "%s   •   RATING %d" % [team.name, team.rating]
 
 func _start_match() -> void:
-    get_tree().change_scene_to_file("res://scenes/Match.tscn")
+    var scene_path := "res://scenes/Match.tscn"
+    if not ResourceLoader.exists(scene_path):
+        push_error("Match scene not found: " + scene_path)
+        _show_start_error("MATCH SCENE NOT FOUND")
+        return
+
+    var packed_scene := load(scene_path) as PackedScene
+    if packed_scene == null:
+        push_error("Could not load match scene: " + scene_path)
+        _show_start_error("MATCH SCENE FAILED TO LOAD")
+        return
+
+    var error := get_tree().change_scene_to_packed(packed_scene)
+    if error != OK:
+        push_error("Could not start match. Error: " + str(error))
+        _show_start_error("START FAILED: " + str(error))
+
+func _show_start_error(message: String) -> void:
+    var error_label := find_child("StartError", true, false) as Label
+    if error_label == null:
+        error_label = Label.new()
+        error_label.name = "StartError"
+        error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+        error_label.add_theme_color_override("font_color", Color("#ff7777"))
+        error_label.add_theme_font_size_override("font_size", 18)
+        var column := find_child("*", true, false)
+        if column is VBoxContainer:
+            column.add_child(error_label)
+        else:
+            add_child(error_label)
+    error_label.text = message
