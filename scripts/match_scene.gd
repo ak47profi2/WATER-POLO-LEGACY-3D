@@ -16,6 +16,12 @@ var controlled_player: Node3D
 var match_ball: MeshInstance3D
 var ball_velocity := Vector3.ZERO
 var ball_in_flight := false
+var has_ball := true
+var home_players: Array[Node3D] = []
+var away_players: Array[Node3D] = []
+var home_goalie: Node3D
+var away_goalie: Node3D
+var match_time := 0.0
 var move_touch_active := false
 var move_touch_index := -1
 var move_origin := Vector2.ZERO
@@ -37,6 +43,7 @@ func _ready() -> void:
     _build_olympic_venue()
     _build_players()
     _build_ball()
+    _build_pass_button()
     swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
     swipe_controller.shot_requested.connect(_on_shot_requested)
@@ -48,9 +55,31 @@ func _process(delta: float) -> void:
             home_team_name, int(elapsed) / 60, int(elapsed) % 60,
             score_home, score_away, away_team_name
         ]
-    if ball_in_flight and match_ball:
+    match_time += delta
+    _animate_players()
+    if has_ball and controlled_player and match_ball:
+        match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
+    elif ball_in_flight and match_ball:
         match_ball.position += ball_velocity * delta
         ball_velocity.y -= 5.5 * delta
+        if away_goalie and match_ball.position.z < -10.5 and match_ball.position.z > -14.5:
+            var keeper_target := clampf(match_ball.position.x, -1.35, 1.35)
+            away_goalie.position.x = move_toward(away_goalie.position.x, keeper_target, 5.0 * delta)
+            if absf(match_ball.position.x - away_goalie.position.x) < 0.95 and match_ball.position.y < 2.4:
+                ball_velocity = Vector3(-ball_velocity.x * 0.45, 2.8, 5.0)
+                match_ball.position.z = -10.4
+                if action_label:
+                    action_label.text = "GOALKEEPER SAVE!"
+        if match_ball.position.z <= -14.45:
+            if absf(match_ball.position.x) <= 1.5:
+                score_home += 1
+                if status_label:
+                    status_label.text = "GOAL!  %s  %d — %d  %s" % [home_team_name, score_home, score_away, away_team_name]
+            ball_in_flight = false
+            has_ball = false
+        elif match_ball.position.z >= 14.45:
+            ball_in_flight = false
+            has_ball = false
         if match_ball.position.y <= 0.30:
             match_ball.position.y = 0.30
             if absf(ball_velocity.y) > 1.0:
@@ -63,7 +92,6 @@ func _process(delta: float) -> void:
                 ball_in_flight = false
         if absf(match_ball.position.x) > 10.0 or absf(match_ball.position.z) > 15.0:
             ball_in_flight = false
-            ball_velocity = Vector3.ZERO
     if controlled_player and move_vector.length() > 0.05:
         controlled_player.position.x += move_vector.x * move_speed * delta
         controlled_player.position.z += move_vector.y * move_speed * delta
@@ -214,8 +242,8 @@ func _build_olympic_venue() -> void:
 func _create_broadcast_camera() -> void:
     var camera := Camera3D.new()
     camera.name = "BroadcastCamera"
-    camera.position = Vector3(30.0, 25.0, 0.0)
-    camera.fov = 62.0
+    camera.position = Vector3(23.0, 16.0, 0.0)
+    camera.fov = 49.0
     camera.near = 0.1
     camera.far = 200.0
     add_child(camera)
@@ -250,9 +278,15 @@ func _build_players() -> void:
     for i in range(7):
         var is_goalie := i == 6
         var home_player := _make_player(home_positions[i], home_colors, i == 5, i + 1, is_goalie)
+        home_players.append(home_player)
         if i == 5:
             controlled_player = home_player
-        _make_player(away_positions[i], away_colors, false, i + 1, is_goalie)
+        if is_goalie:
+            home_goalie = home_player
+        var away_player := _make_player(away_positions[i], away_colors, false, i + 1, is_goalie)
+        away_players.append(away_player)
+        if is_goalie:
+            away_goalie = away_player
 
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
@@ -307,6 +341,57 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         root.add_child(marker)
     return root
 
+func _animate_players() -> void:
+    for i in range(home_players.size()):
+        var player := home_players[i]
+        if player != controlled_player:
+            player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
+        player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
+    for i in range(away_players.size()):
+        var player := away_players[i]
+        player.position.y = 0.035 * sin(match_time * 2.0 + float(i) + 1.0)
+        player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(i))
+
+func _build_pass_button() -> void:
+    var pass_button := Button.new()
+    pass_button.name = "PassButton"
+    pass_button.text = "PASS"
+    pass_button.add_theme_font_size_override("font_size", 22)
+    pass_button.custom_minimum_size = Vector2(128, 58)
+    pass_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    pass_button.offset_left = -158
+    pass_button.offset_top = -92
+    pass_button.offset_right = -24
+    pass_button.offset_bottom = -28
+    pass_button.pressed.connect(_pass_ball)
+    var layer := get_node_or_null("HUD")
+    if layer == null:
+        layer = get_child(0)
+    layer.add_child(pass_button)
+
+func _pass_ball() -> void:
+    if not has_ball or not controlled_player or not match_ball:
+        return
+    var target: Node3D = null
+    var best_distance := INF
+    for player in home_players:
+        if player == controlled_player or player == home_goalie:
+            continue
+        var distance := controlled_player.position.distance_to(player.position)
+        if distance < best_distance:
+            best_distance = distance
+            target = player
+    if target == null:
+        return
+    has_ball = false
+    ball_in_flight = true
+    match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
+    var direction := (target.position + Vector3(0, 0.55, 0) - match_ball.position).normalized()
+    ball_velocity = direction * 11.0
+    ball_velocity.y += 2.0
+    if action_label:
+        action_label.text = "PASS"
+
 func _build_ball() -> void:
     match_ball = MeshInstance3D.new()
     match_ball.name = "WaterPoloBall"
@@ -320,11 +405,12 @@ func _build_ball() -> void:
     ball_material.emission = Color("#8a3c08")
     sphere.material = ball_material
     match_ball.mesh = sphere
-    match_ball.position = Vector3(-0.35, 0.34, 6.35)
+    match_ball.position = Vector3(-0.48, 0.55, 6.88)
     add_child(match_ball)
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
+    layer.name = "HUD"
     add_child(layer)
     status_label = Label.new()
     status_label.position = Vector2(24, 18)
@@ -350,7 +436,10 @@ func _on_shot_requested(shot_type: String) -> void:
         action_label.text = "SHOT: " + shot_type.to_upper()
     if not match_ball:
         return
+    has_ball = false
     ball_in_flight = true
+    if controlled_player and match_ball:
+        match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
     var shot_height := 2.4
     var shot_speed := 13.0
     match shot_type:
