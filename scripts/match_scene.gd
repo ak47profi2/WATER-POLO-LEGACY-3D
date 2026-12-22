@@ -164,7 +164,7 @@ func _build_olympic_venue() -> void:
                 [Color("#174b72"), Color("#1b5b82"), Color("#287398")][tier])
         for i in range(18):
             var z := -15.5 + float(i) * 1.82
-            var crowd_color := [Color("#f0f3f5"), Color("#e3b94d"), Color("#d85a59"), Color("#4c91b4")][i % 4]
+            var crowd_color: Color = [Color("#f0f3f5"), Color("#e3b94d"), Color("#d85a59"), Color("#4c91b4")][i % 4]
             _box(self, Vector3(0.22, 0.32, 0.22), Vector3(side * 12.0, 2.45, z), crowd_color)
 
     for x in [-13.5, 13.5]:
