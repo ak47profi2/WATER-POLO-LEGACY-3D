@@ -24,6 +24,11 @@ var away_goalie: Node3D
 var pass_target: Node3D
 var shoot_button_tracking := false
 var shoot_button_start := Vector2.ZERO
+var broadcast_camera: Camera3D
+var camera_mode := 0
+var settings_panel: PanelContainer
+var camera_mode_button: Button
+var move_sensitivity := 85.0
 var match_time := 0.0
 var move_touch_active := false
 var move_touch_index := -1
@@ -47,6 +52,7 @@ func _ready() -> void:
     _build_players()
     _build_ball()
     _build_pass_button()
+    _build_settings_ui()
     swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
     swipe_controller.shot_requested.connect(_on_shot_requested)
@@ -60,6 +66,8 @@ func _process(delta: float) -> void:
         ]
     match_time += delta
     _animate_players()
+    _update_camera()
+    _try_pick_up_ball()
     if has_ball and controlled_player and match_ball:
         match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
     elif ball_in_flight and match_ball:
@@ -124,7 +132,7 @@ func _input(event: InputEvent) -> void:
             move_vector = Vector2.ZERO
             get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag and move_touch_active and event.index == move_touch_index:
-        move_vector = ((event.position - move_origin) / 85.0).limit_length(1.0)
+        move_vector = ((event.position - move_origin) / move_sensitivity).limit_length(1.0)
         get_viewport().set_input_as_handled()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed and event.position.x < screen_width * 0.5:
@@ -251,15 +259,102 @@ func _build_olympic_venue() -> void:
     # Camera is created before the arena in _ready().
 
 func _create_broadcast_camera() -> void:
-    var camera := Camera3D.new()
-    camera.name = "BroadcastCamera"
-    camera.position = Vector3(19.0, 10.5, 0.0)
-    camera.fov = 43.0
-    camera.near = 0.1
-    camera.far = 200.0
-    add_child(camera)
-    camera.look_at(Vector3.ZERO, Vector3.UP)
-    camera.make_current()
+    broadcast_camera = Camera3D.new()
+    broadcast_camera.name = "BroadcastCamera"
+    broadcast_camera.position = Vector3(19.0, 10.5, 0.0)
+    broadcast_camera.fov = 43.0
+    broadcast_camera.near = 0.1
+    broadcast_camera.far = 200.0
+    add_child(broadcast_camera)
+    broadcast_camera.look_at(Vector3.ZERO, Vector3.UP)
+    broadcast_camera.make_current()
+
+func _update_camera() -> void:
+    if broadcast_camera == null:
+        return
+    if camera_mode == 0:
+        broadcast_camera.position = Vector3(19.0, 10.5, 0.0)
+        broadcast_camera.look_at(Vector3(0.0, 0.2, 0.0), Vector3.UP)
+    elif controlled_player:
+        var basis := controlled_player.global_transform.basis
+        var target_position := controlled_player.global_position + basis * Vector3(0.0, 4.1, 6.2)
+        var look_target := controlled_player.global_position + basis * Vector3(0.0, 1.0, -5.0)
+        broadcast_camera.global_position = broadcast_camera.global_position.lerp(target_position, 0.12)
+        broadcast_camera.look_at(look_target, Vector3.UP)
+    if not broadcast_camera.current:
+        broadcast_camera.make_current()
+
+func _set_camera_mode(mode: int) -> void:
+    camera_mode = posmod(mode, 2)
+    if camera_mode_button:
+        camera_mode_button.text = "CAMERA: BROADCAST" if camera_mode == 0 else "CAMERA: PLAYER"
+    _update_camera()
+
+func _cycle_camera() -> void:
+    _set_camera_mode(camera_mode + 1)
+
+func _toggle_settings() -> void:
+    if settings_panel:
+        settings_panel.visible = not settings_panel.visible
+
+func _build_settings_ui() -> void:
+    var layer := get_node_or_null("HUD") as CanvasLayer
+    if layer == null:
+        return
+    var gear := Button.new()
+    gear.name = "SettingsButton"
+    gear.text = "⚙"
+    gear.add_theme_font_size_override("font_size", 24)
+    gear.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    gear.offset_left = -76
+    gear.offset_top = 18
+    gear.offset_right = -20
+    gear.offset_bottom = 74
+    gear.pressed.connect(_toggle_settings)
+    layer.add_child(gear)
+
+    settings_panel = PanelContainer.new()
+    settings_panel.name = "SettingsPanel"
+    settings_panel.visible = false
+    settings_panel.set_anchors_preset(Control.PRESET_CENTER)
+    settings_panel.offset_left = -190
+    settings_panel.offset_top = -125
+    settings_panel.offset_right = 190
+    settings_panel.offset_bottom = 125
+    layer.add_child(settings_panel)
+
+    var contents := VBoxContainer.new()
+    contents.add_theme_constant_override("separation", 12)
+    settings_panel.add_child(contents)
+    var heading := Label.new()
+    heading.text = "MATCH SETTINGS"
+    heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    heading.add_theme_font_size_override("font_size", 22)
+    contents.add_child(heading)
+
+    camera_mode_button = Button.new()
+    camera_mode_button.name = "CameraModeButton"
+    camera_mode_button.text = "CAMERA: BROADCAST"
+    camera_mode_button.pressed.connect(_cycle_camera)
+    contents.add_child(camera_mode_button)
+
+    var sensitivity_label := Label.new()
+    sensitivity_label.text = "MOVEMENT SENSITIVITY"
+    sensitivity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    contents.add_child(sensitivity_label)
+    var sensitivity := HSlider.new()
+    sensitivity.name = "MovementSensitivity"
+    sensitivity.min_value = 55.0
+    sensitivity.max_value = 140.0
+    sensitivity.step = 5.0
+    sensitivity.value = move_sensitivity
+    sensitivity.value_changed.connect(func(value: float): move_sensitivity = value)
+    contents.add_child(sensitivity)
+
+    var close := Button.new()
+    close.text = "RESUME MATCH"
+    close.pressed.connect(_toggle_settings)
+    contents.add_child(close)
 
 func _make_goal(pos: Vector3) -> void:
     var frame_color := Color("#f5f7f8")
@@ -267,13 +362,13 @@ func _make_goal(pos: Vector3) -> void:
     var goal_root := Node3D.new()
     goal_root.position = pos
     add_child(goal_root)
-    _box(goal_root, Vector3(3.0, 0.16, 0.16), Vector3(0, 1.15, 0), frame_color)
-    _box(goal_root, Vector3(0.16, 1.15, 0.16), Vector3(-1.42, 0.58, 0), frame_color)
-    _box(goal_root, Vector3(0.16, 1.15, 0.16), Vector3(1.42, 0.58, 0), frame_color)
+    _box(goal_root, Vector3(3.0, 0.16, 0.16), Vector3(0, 1.05, 0), frame_color)
+    _box(goal_root, Vector3(0.16, 1.05, 0.16), Vector3(-1.42, 0.53, 0), frame_color)
+    _box(goal_root, Vector3(0.16, 1.05, 0.16), Vector3(1.42, 0.53, 0), frame_color)
     for x in [-1.35, -0.9, -0.45, 0.0, 0.45, 0.9, 1.35]:
-        _box(goal_root, Vector3(0.025, 1.0, 0.025), Vector3(x, 0.58, -0.48 * z_sign), Color("#d7e1e6"))
+        _box(goal_root, Vector3(0.025, 1.0, 0.025), Vector3(x, 0.53, -0.48 * z_sign), Color("#d7e1e6"))
     for y in [0.2, 0.55, 0.9]:
-        _box(goal_root, Vector3(2.7, 0.025, 0.025), Vector3(0, y, -0.48 * z_sign), Color("#d7e1e6"))
+        _box(goal_root, Vector3(2.7, 0.025, 0.025), Vector3(0, y * 0.91, -0.48 * z_sign), Color("#d7e1e6"))
 
 func _build_players() -> void:
     var home_positions := [
@@ -302,9 +397,11 @@ func _build_players() -> void:
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
     root.position = pos
+    root.scale = Vector3.ONE * (0.82 if not is_goalie else 0.76)
     add_child(root)
 
-    # Floating upper body and shoulders above the waterline.
+    # Stylized athletic water-polo body: shoulders, chest, head, cap and arms.
+    # The lower body stays mostly submerged, as in a real match.
     var torso := MeshInstance3D.new()
     var capsule := CapsuleMesh.new()
     capsule.radius = 0.43
@@ -316,6 +413,17 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
 
     var chest_band := _box(root, Vector3(0.62, 0.12, 0.48), Vector3(0, 0.48, 0), colors[1])
     chest_band.rotation_degrees.z = -8
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.27
+    head_mesh.height = 0.54
+    head_mesh.material = _mat(Color("#c98d6a"))
+    head.mesh = head_mesh
+    head.position = Vector3(0, 1.05, 0)
+    root.add_child(head)
+    var neck := _cylinder(root, 0.14, 0.22, Vector3(0, 0.83, 0), Color("#bd805e"))
+    var shorts := _cylinder(root, 0.31, 0.20, Vector3(0, 0.06, 0), Color("#202b38"))
+    shorts.name = "SwimBriefs"
     for side in [-1.0, 1.0]:
         var arm := MeshInstance3D.new()
         var arm_mesh := CapsuleMesh.new()
@@ -328,19 +436,19 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         root.add_child(arm)
 
     var cap_color: Color = Color("#f2f4f5") if is_goalie else colors[1]
-    var cap := _cylinder(root, 0.34, 0.18, Vector3(0, 1.02, 0), cap_color)
+    var cap := _cylinder(root, 0.34, 0.18, Vector3(0, 1.34, 0), cap_color)
     cap.name = "NumberedWaterPoloCap"
     var cap_number := Label3D.new()
     cap_number.text = str(number + (10 if is_goalie else 0))
     cap_number.font_size = 48
     cap_number.pixel_size = 0.006
-    cap_number.position = Vector3(0, 1.14, 0.27)
+    cap_number.position = Vector3(0, 1.43, 0.27)
     cap_number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     cap_number.modulate = Color("#132638")
     root.add_child(cap_number)
 
     if is_goalie:
-        _cylinder(root, 0.38, 0.07, Vector3(0, 1.13, 0), Color("#f0c43a"))
+        _cylinder(root, 0.38, 0.07, Vector3(0, 1.45, 0), Color("#f0c43a"))
     if is_controlled:
         var marker := MeshInstance3D.new()
         var ring := TorusMesh.new()
@@ -445,6 +553,17 @@ func _pass_ball() -> void:
     ball_velocity.y += 2.0
     if action_label:
         action_label.text = "PASS"
+
+func _try_pick_up_ball() -> void:
+    if has_ball or ball_in_flight or match_ball == null or controlled_player == null:
+        return
+    var player_flat := Vector2(controlled_player.position.x, controlled_player.position.z)
+    var ball_flat := Vector2(match_ball.position.x, match_ball.position.z)
+    if player_flat.distance_to(ball_flat) <= 1.45 and match_ball.position.y <= 0.75:
+        has_ball = true
+        controlled_player.position.y = 0.0
+        if action_label:
+            action_label.text = "BALL CONTROL"
 
 func _build_ball() -> void:
     match_ball = MeshInstance3D.new()
