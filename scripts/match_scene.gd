@@ -323,9 +323,10 @@ func _update_camera() -> void:
         broadcast_camera.make_current()
 
 func _set_camera_mode(mode: int) -> void:
-    camera_mode = posmod(mode, 2)
+    camera_mode = posmod(mode, 4)
     if camera_mode_button:
-        camera_mode_button.text = "CAMERA: BROADCAST" if camera_mode == 0 else "CAMERA: OWN GOAL"
+        var names := ["BROADCAST", "OWN GOAL", "SIDELINE", "PLAYER FOLLOW"]
+        camera_mode_button.text = "CAMERA: " + names[camera_mode]
     _update_camera()
 
 func _cycle_camera() -> void:
