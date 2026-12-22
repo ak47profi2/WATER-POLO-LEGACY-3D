@@ -58,6 +58,10 @@ var switch_button_ref: Button
 var difficulty := 2
 var difficulty_names := ["ROOKIE", "AMATEUR", "PRO", "ALL-STAR", "CHAMPION"]
 var ai_clock := 0.0
+var shot_windup := false
+var shot_windup_timer := 0.0
+var queued_shot_type := "normal"
+var player_action_lock := false
 
 func _ready() -> void:
     if get_tree().has_meta("selected_team_name"):
@@ -91,6 +95,11 @@ func _process(delta: float) -> void:
         var in_yellow := shot_meter_phase >= 0.48 and shot_meter_phase < 0.72
         shot_meter.modulate = Color("#58f09a") if in_green else (Color("#f4d45a") if in_yellow else Color("#e66b6b"))
     _update_match_ai(delta)
+    if shot_windup:
+        shot_windup_timer -= delta
+        if shot_windup_timer <= 0.0:
+            shot_windup = false
+            _release_queued_shot()
     _animate_players()
     _update_camera()
     _try_pick_up_ball()
@@ -120,10 +129,16 @@ func _process(delta: float) -> void:
                 if action_label:
                     action_label.text = "GOALKEEPER SAVE!"
         if match_ball.position.z <= -14.45:
-            if absf(match_ball.position.x) <= 2.2:
+            var goal_mouth := absf(match_ball.position.x) <= 2.2 and match_ball.position.y <= 1.75
+            var yellow_release := shot_meter_phase >= 0.48 and shot_meter_phase < 0.72
+            var wide_release_miss := not perfect_shot and not yellow_release and randf() < 0.38
+            if goal_mouth and not wide_release_miss:
                 score_home += 1
                 if status_label:
                     status_label.text = "GOAL!  %s  %d — %d  %s" % [home_team_name, score_home, score_away, away_team_name]
+            else:
+                if action_label:
+                    action_label.text = "SHOT WIDE / SAVED"
             ball_in_flight = false
             has_ball = false
         elif match_ball.position.z >= 14.45:
@@ -662,6 +677,18 @@ func _animate_players() -> void:
             if right_leg:
                 right_leg.rotation.x = 0.42 * sin(phase)
             player.rotation.z = 0.045 * sin(phase)
+        elif player == controlled_player and has_ball and shot_windup:
+            # Visible overarm throwing wind-up: elbow back, shoulder cocked.
+            if right_arm:
+                right_arm.rotation.z = 1.65
+                right_arm.rotation.x = -0.75
+            if right_elbow:
+                right_elbow.rotation.z = -1.15
+            if left_arm:
+                left_arm.rotation.z = -0.28
+            if left_elbow:
+                left_elbow.rotation.z = -0.15
+            player.rotation.z = -0.08
         elif player == controlled_player and has_ball:
             # Ready-to-pass pose: right arm lifted with the ball held above the surface.
             if left_arm:
@@ -898,11 +925,17 @@ func _update_match_ai(delta: float) -> void:
         var lane := float(i - 2) * 2.4
         var target := Vector3(lane, 0.0, -5.5 - absf(lane) * 0.25) if home_attacking else Vector3(lane, 0.0, 6.0 + absf(lane) * 0.3)
         if home_attacking:
+            # Compact 3-2 defensive shell between the ball and the goal, tracking passing lanes.
             var defend_line := Vector3(ball_pos.x * 0.45, 0.0, minf(-2.0, ball_pos.z + 3.2))
-            target = Vector3(lerpf(lane, defend_line.x, 0.45), 0.0, defend_line.z + absf(lane) * 0.12)
+            var row_offset := -1.1 if i < 3 else 1.15
+            target = Vector3(lerpf(lane, defend_line.x, 0.62), 0.0, defend_line.z + row_offset + absf(lane) * 0.10)
         else:
-            target = Vector3(lerpf(lane, ball_pos.x, skill * 0.55), 0.0, minf(12.0, ball_pos.z + 1.6))
-        p.position = p.position.move_toward(target, (0.9 + skill * 2.2) * delta)
+            # Spread into a five-player perimeter, then drive a centre forward toward the 2 m line.
+            target = Vector3(lane, 0.0, minf(11.5, ball_pos.z + 1.8))
+            if i == 2:
+                target = Vector3(lerpf(ball_pos.x, 0.0, 0.45), 0.0, minf(11.8, ball_pos.z + 4.0))
+        var ai_speed := 0.75 + skill * 2.5
+        p.position = p.position.move_toward(target, ai_speed * delta)
         if p.position.distance_to(ball_pos) < (1.2 + skill * 0.8) and not home_attacking and not ball_in_flight:
             if randf() < (0.04 + skill * 0.08) * delta:
                 has_ball = false
@@ -912,7 +945,8 @@ func _update_match_ai(delta: float) -> void:
                 ball_velocity = Vector3(0.0, 2.0, 9.0)
     if block_active and match_ball and ball_in_flight and ball_velocity.z < 0.0:
         if controlled_player and controlled_player.position.distance_to(match_ball.position) < 2.2 and match_ball.position.y < 2.6:
-            ball_velocity = Vector3(ball_velocity.x * 0.35, 2.5, 5.5)
+            var block_side := signf(match_ball.position.x - controlled_player.position.x)
+            ball_velocity = Vector3(block_side * 3.8, 2.5, 5.5)
             ball_in_flight = true
             if action_label:
                 action_label.text = "BLOCKED!"
@@ -1110,19 +1144,27 @@ func _set_control_opacity(value: float) -> void:
             control.modulate.a = value
 
 func _on_shot_requested(shot_type: String) -> void:
-    if not match_ball:
+    if not match_ball or shot_windup:
         return
     if not has_ball:
         if action_label:
             action_label.text = "NO BALL — WIN POSSESSION"
         return
+    # Hold the ball high and show a readable throwing wind-up before release.
+    shot_windup = true
+    shot_windup_timer = 0.24
+    queued_shot_type = shot_type
     if action_label:
-        action_label.text = "SHOT: " + shot_type.to_upper()
+        action_label.text = "WIND-UP: " + shot_type.to_upper()
+
+func _release_queued_shot() -> void:
+    var shot_type := queued_shot_type
+    if not has_ball or not controlled_player or not match_ball:
+        return
     has_ball = false
     pass_target = null
     ball_in_flight = true
-    if controlled_player and match_ball:
-        match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
+    match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
     var shot_height := 2.4
     var shot_speed := 13.0
     if perfect_shot:
@@ -1149,6 +1191,8 @@ func _on_shot_requested(shot_type: String) -> void:
     elif shot_type == "feint":
         lateral = 3.0
     var target_goal := Vector3(0.0, 1.0, -14.7)
+    # Aim toward the goal mouth, with small deliberate variation on non-perfect releases.
     var shot_origin := match_ball.position
-    var aim := (target_goal - shot_origin).normalized()
+    var aim_x := randf_range(-0.65, 0.65) if not perfect_shot else randf_range(-0.12, 0.12)
+    var aim := (Vector3(aim_x, 1.0, -14.7) - shot_origin).normalized()
     ball_velocity = Vector3(aim.x * shot_speed + lateral, shot_height, aim.z * shot_speed)
