@@ -466,70 +466,88 @@ func _build_players() -> void:
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
     root.position = pos
-    # More natural adult-athlete proportions; goalkeeper is no longer oversized.
     root.scale = Vector3.ONE * (0.90 if not is_goalie else 0.88)
     add_child(root)
 
     var skin := Color("#b97855")
     var skin_light := Color("#d0916d")
-    var skin_shadow := Color("#92583f")
-    var suit_color: Color = colors[0]
-    var trim_color: Color = colors[1]
+    var skin_dark := Color("#92583f")
+    var suit: Color = colors[0]
+    var trim: Color = colors[1]
 
-    # Smooth anatomical torso, with a broad shoulder line tapering into the waist.
-    _organic_part(root, "Torso", Vector3(0, 0.58, 0), Vector3(0.43, 0.63, 0.25), skin)
-    _organic_part(root, "Chest", Vector3(0, 0.88, -0.015), Vector3(0.53, 0.34, 0.265), skin_light)
-    _organic_part(root, "PectoralLeft", Vector3(-0.23, 0.91, -0.205), Vector3(0.255, 0.19, 0.105), skin_light)
-    _organic_part(root, "PectoralRight", Vector3(0.23, 0.91, -0.205), Vector3(0.255, 0.19, 0.105), skin_light)
-    _organic_part(root, "Abdomen", Vector3(0, 0.49, -0.015), Vector3(0.34, 0.34, 0.205), skin)
-    _organic_part(root, "ShoulderLeft", Vector3(-0.48, 0.91, 0), Vector3(0.22, 0.23, 0.22), skin)
-    _organic_part(root, "ShoulderRight", Vector3(0.48, 0.91, 0), Vector3(0.22, 0.23, 0.22), skin)
+    # Anatomical swimmer silhouette: broad chest, tapered waist and submerged hips.
+    _organic_part(root, "Torso", Vector3(0, 0.59, 0), Vector3(0.39, 0.62, 0.235), skin)
+    _organic_part(root, "Chest", Vector3(0, 0.91, -0.015), Vector3(0.51, 0.34, 0.255), skin_light)
+    _organic_part(root, "PectoralLeft", Vector3(-0.22, 0.93, -0.19), Vector3(0.25, 0.17, 0.095), skin_light)
+    _organic_part(root, "PectoralRight", Vector3(0.22, 0.93, -0.19), Vector3(0.25, 0.17, 0.095), skin_light)
+    _organic_part(root, "Abdomen", Vector3(0, 0.51, -0.015), Vector3(0.32, 0.34, 0.19), skin)
+    _organic_part(root, "ShoulderLeft", Vector3(-0.48, 0.91, 0), Vector3(0.205, 0.22, 0.205), skin)
+    _organic_part(root, "ShoulderRight", Vector3(0.48, 0.91, 0), Vector3(0.205, 0.22, 0.205), skin)
 
-    # Swimmer's suit and submerged upper legs.
-    var suit := _organic_part(root, "SwimBriefs", Vector3(0, 0.16, 0.015), Vector3(0.39, 0.20, 0.245), Color("#172536"))
-    suit.rotation.z = -0.02
-    _organic_part(root, "HipLeft", Vector3(-0.20, -0.05, 0.015), Vector3(0.19, 0.34, 0.18), skin_shadow)
-    _organic_part(root, "HipRight", Vector3(0.20, -0.05, 0.015), Vector3(0.19, 0.34, 0.18), skin_shadow)
+    # Team suit with contrasting side panels and waistband.
+    _organic_part(root, "SwimBriefs", Vector3(0, 0.17, 0.01), Vector3(0.38, 0.19, 0.235), suit)
+    _organic_part(root, "SuitSideLeft", Vector3(-0.345, 0.19, -0.005), Vector3(0.055, 0.17, 0.19), trim)
+    _organic_part(root, "SuitSideRight", Vector3(0.345, 0.19, -0.005), Vector3(0.055, 0.17, 0.19), trim)
+    _organic_part(root, "Waistband", Vector3(0, 0.285, -0.005), Vector3(0.365, 0.045, 0.23), Color("#e8edf0"))
+    _organic_part(root, "HipLeft", Vector3(-0.19, -0.06, 0.01), Vector3(0.17, 0.28, 0.16), skin_dark)
+    _organic_part(root, "HipRight", Vector3(0.19, -0.06, 0.01), Vector3(0.17, 0.28, 0.16), skin_dark)
 
-    # Neck and shaped head, with restrained facial details visible from the broadcast camera.
-    _organic_part(root, "Neck", Vector3(0, 1.16, 0), Vector3(0.16, 0.22, 0.16), skin)
-    _organic_part(root, "Head", Vector3(0, 1.40, -0.005), Vector3(0.235, 0.31, 0.205), skin_light)
-    _organic_part(root, "EarLeft", Vector3(-0.235, 1.40, 0), Vector3(0.055, 0.09, 0.065), skin)
-    _organic_part(root, "EarRight", Vector3(0.235, 1.40, 0), Vector3(0.055, 0.09, 0.065), skin)
-    _organic_part(root, "Nose", Vector3(0, 1.39, -0.205), Vector3(0.045, 0.075, 0.045), skin_shadow)
-    _organic_part(root, "EyeLeft", Vector3(-0.085, 1.47, -0.188), Vector3(0.025, 0.018, 0.012), Color("#30251f"))
-    _organic_part(root, "EyeRight", Vector3(0.085, 1.47, -0.188), Vector3(0.025, 0.018, 0.012), Color("#30251f"))
-    _organic_part(root, "Hairline", Vector3(0, 1.64, 0.005), Vector3(0.225, 0.09, 0.20), Color("#30251f"))
+    # Neck, head and facial landmarks oriented toward the front (-Z).
+    _organic_part(root, "Neck", Vector3(0, 1.18, 0), Vector3(0.145, 0.20, 0.145), skin)
+    _organic_part(root, "Head", Vector3(0, 1.42, -0.012), Vector3(0.225, 0.29, 0.195), skin_light)
+    _organic_part(root, "EarLeft", Vector3(-0.225, 1.42, 0.005), Vector3(0.052, 0.085, 0.06), skin)
+    _organic_part(root, "EarRight", Vector3(0.225, 1.42, 0.005), Vector3(0.052, 0.085, 0.06), skin)
+    _organic_part(root, "Nose", Vector3(0, 1.39, -0.196), Vector3(0.04, 0.065, 0.045), skin_dark)
+    _organic_part(root, "EyeLeft", Vector3(-0.078, 1.475, -0.183), Vector3(0.022, 0.016, 0.012), Color("#29221f"))
+    _organic_part(root, "EyeRight", Vector3(0.078, 1.475, -0.183), Vector3(0.022, 0.016, 0.012), Color("#29221f"))
+    _organic_part(root, "BrowLeft", Vector3(-0.078, 1.51, -0.18), Vector3(0.052, 0.012, 0.016), skin_dark)
+    _organic_part(root, "BrowRight", Vector3(0.078, 1.51, -0.18), Vector3(0.052, 0.012, 0.016), skin_dark)
+    _organic_part(root, "Mouth", Vector3(0, 1.315, -0.188), Vector3(0.055, 0.012, 0.012), skin_dark)
 
-    # Arms are separate animated meshes; forearms and hands add a more human silhouette.
-    var left_arm := _organic_part(root, "ArmLeft", Vector3(-0.57, 0.68, 0.015), Vector3(0.145, 0.34, 0.145), skin)
-    left_arm.rotation.z = -0.22
-    var right_arm := _organic_part(root, "ArmRight", Vector3(0.57, 0.68, 0.015), Vector3(0.145, 0.34, 0.145), skin)
-    right_arm.rotation.z = 0.22
-    _organic_part(root, "ForearmLeft", Vector3(-0.69, 0.39, -0.015), Vector3(0.12, 0.30, 0.12), skin_light)
-    _organic_part(root, "ForearmRight", Vector3(0.69, 0.39, -0.015), Vector3(0.12, 0.30, 0.12), skin_light)
-    _organic_part(root, "HandLeft", Vector3(-0.75, 0.14, -0.025), Vector3(0.105, 0.13, 0.07), skin)
-    _organic_part(root, "HandRight", Vector3(0.75, 0.14, -0.025), Vector3(0.105, 0.13, 0.07), skin)
+    # Shoulder pivots and two-segment arms make swimming strokes less rigid.
+    var left_pivot := Node3D.new()
+    left_pivot.name = "ArmLeft"
+    left_pivot.position = Vector3(-0.49, 0.91, 0)
+    root.add_child(left_pivot)
+    _capsule_part(left_pivot, "UpperArm", 0.125, 0.43, Vector3(-0.015, -0.22, 0), skin)
+    var left_elbow := Node3D.new()
+    left_elbow.name = "Elbow"
+    left_elbow.position = Vector3(-0.015, -0.43, 0)
+    left_pivot.add_child(left_elbow)
+    _capsule_part(left_elbow, "Forearm", 0.105, 0.38, Vector3(-0.015, -0.19, -0.01), skin_light)
+    _organic_part(left_elbow, "Hand", Vector3(-0.015, -0.40, -0.025), Vector3(0.105, 0.13, 0.055), skin)
 
-    # Water-polo cap with ear guards, chin strap and a readable number.
-    var cap_color: Color = Color("#f2f4f5") if is_goalie else trim_color
-    var cap := _cylinder(root, 0.255, 0.16, Vector3(0, 1.66, 0.005), cap_color)
+    var right_pivot := Node3D.new()
+    right_pivot.name = "ArmRight"
+    right_pivot.position = Vector3(0.49, 0.91, 0)
+    root.add_child(right_pivot)
+    _capsule_part(right_pivot, "UpperArm", 0.125, 0.43, Vector3(0.015, -0.22, 0), skin)
+    var right_elbow := Node3D.new()
+    right_elbow.name = "Elbow"
+    right_elbow.position = Vector3(0.015, -0.43, 0)
+    right_pivot.add_child(right_elbow)
+    _capsule_part(right_elbow, "Forearm", 0.105, 0.38, Vector3(0.015, -0.19, -0.01), skin_light)
+    _organic_part(right_elbow, "Hand", Vector3(0.015, -0.40, -0.025), Vector3(0.105, 0.13, 0.055), skin)
+
+    # Numbered water-polo cap with ear guards, chin strap and contrast crown.
+    var cap_color: Color = Color("#f2f4f5") if is_goalie else trim
+    var cap := _cylinder(root, 0.245, 0.15, Vector3(0, 1.665, 0.005), cap_color)
     cap.name = "NumberedWaterPoloCap"
-    _organic_part(root, "CapEarLeft", Vector3(-0.255, 1.57, 0), Vector3(0.075, 0.13, 0.11), cap_color)
-    _organic_part(root, "CapEarRight", Vector3(0.255, 1.57, 0), Vector3(0.075, 0.13, 0.11), cap_color)
-    var strap := _box(root, Vector3(0.035, 0.23, 0.025), Vector3(0, 1.31, -0.18), Color("#e8e1d2"))
-    strap.rotation.z = 0.06
+    _organic_part(root, "CapCrown", Vector3(0, 1.735, 0.005), Vector3(0.23, 0.065, 0.19), cap_color.lightened(0.08))
+    _organic_part(root, "CapEarLeft", Vector3(-0.245, 1.57, 0), Vector3(0.07, 0.13, 0.105), cap_color)
+    _organic_part(root, "CapEarRight", Vector3(0.245, 1.57, 0), Vector3(0.07, 0.13, 0.105), cap_color)
+    _box(root, Vector3(0.035, 0.22, 0.025), Vector3(0, 1.31, -0.17), Color("#e8e1d2"))
     var cap_number := Label3D.new()
     cap_number.text = str(number + (10 if is_goalie else 0))
     cap_number.font_size = 48
     cap_number.pixel_size = 0.006
-    cap_number.position = Vector3(0, 1.70, -0.255)
+    cap_number.position = Vector3(0, 1.69, -0.245)
     cap_number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     cap_number.modulate = Color("#132638")
     root.add_child(cap_number)
 
     if is_goalie:
-        _cylinder(root, 0.29, 0.055, Vector3(0, 1.76, 0.005), Color("#f0c43a"))
+        _cylinder(root, 0.28, 0.055, Vector3(0, 1.78, 0.005), Color("#f0c43a"))
     if is_controlled:
         var marker := MeshInstance3D.new()
         var ring := TorusMesh.new()
@@ -540,6 +558,20 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         marker.position.y = 0.05
         root.add_child(marker)
     return root
+
+func _capsule_part(parent: Node3D, part_name: String, radius: float, height: float, local_pos: Vector3, color: Color) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    var mesh := CapsuleMesh.new()
+    mesh.radius = radius
+    mesh.height = height
+    mesh.radial_segments = 20
+    mesh.rings = 12
+    part.mesh = mesh
+    part.name = part_name
+    part.position = local_pos
+    part.material_override = _mat(color, 0.48)
+    parent.add_child(part)
+    return part
 
 func _organic_part(parent: Node3D, part_name: String, local_pos: Vector3, dimensions: Vector3, color: Color) -> MeshInstance3D:
     var part := MeshInstance3D.new()
@@ -562,11 +594,13 @@ func _animate_players() -> void:
         player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
         if player != controlled_player and move_vector.length() < 0.1:
             player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
-        var left_arm := player.get_node_or_null("ArmLeft") as MeshInstance3D
-        var right_arm := player.get_node_or_null("ArmRight") as MeshInstance3D
+        var left_arm := player.get_node_or_null("ArmLeft") as Node3D
+        var right_arm := player.get_node_or_null("ArmRight") as Node3D
         if left_arm and right_arm:
-            left_arm.rotation.z = -0.28 + 0.30 * sin(match_time * 3.2 + float(i))
-            right_arm.rotation.z = 0.28 + 0.30 * sin(match_time * 3.2 + float(i) + PI)
+            left_arm.rotation.z = -0.20 + 0.58 * sin(match_time * 2.8 + float(i))
+            right_arm.rotation.z = 0.20 + 0.58 * sin(match_time * 2.8 + float(i) + PI)
+            left_arm.rotation.x = 0.12 * sin(match_time * 2.1 + float(i))
+            right_arm.rotation.x = 0.12 * sin(match_time * 2.1 + float(i) + PI)
     for i in range(away_players.size()):
         var player := away_players[i]
         player.position.y = 0.035 * sin(match_time * 2.0 + float(i) + 1.0)
