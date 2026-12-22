@@ -120,13 +120,17 @@ func _process(delta: float) -> void:
                 if action_label:
                     action_label.text = "GOALKEEPER SAVE!"
         if match_ball.position.z <= -14.45:
-            if absf(match_ball.position.x) <= 1.5:
+            if absf(match_ball.position.x) <= 2.2:
                 score_home += 1
                 if status_label:
                     status_label.text = "GOAL!  %s  %d — %d  %s" % [home_team_name, score_home, score_away, away_team_name]
             ball_in_flight = false
             has_ball = false
         elif match_ball.position.z >= 14.45:
+            if absf(match_ball.position.x) <= 2.2:
+                score_away += 1
+                if status_label:
+                    status_label.text = "GOAL!  %s  %d — %d  %s" % [home_team_name, score_home, score_away, away_team_name]
             ball_in_flight = false
             has_ball = false
         if match_ball.position.y <= 0.30:
