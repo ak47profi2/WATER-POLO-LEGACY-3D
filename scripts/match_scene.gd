@@ -104,10 +104,13 @@ func _process(delta: float) -> void:
     _update_camera()
     _try_pick_up_ball()
     if has_ball and controlled_player and match_ball:
-        # While swimming, push the ball ahead on the surface; when stationary, hold it high for a pass.
-        var carrying_offset := Vector3(0.0, 0.43, -1.05) if move_vector.length() > 0.12 else Vector3(0.64, 1.12, -0.24)
+        # Head-up water-polo carry: ball stays on the surface ahead of the face,
+        # between the alternating recovery arms. In the stationary eggbeater pose
+        # it is presented on the raised right palm.
+        var carrying_offset := Vector3(0.0, 0.30, -1.22) if move_vector.length() > 0.12 else Vector3(0.62, 1.12, -0.22)
         if move_vector.length() > 0.12:
-            carrying_offset.x = 0.20 * sin(match_time * 7.0)
+            carrying_offset.x = 0.12 * sin(match_time * 7.0)
+            carrying_offset.y += 0.035 * sin(match_time * 7.0)
         match_ball.global_position = controlled_player.to_global(carrying_offset)
     elif ball_in_flight and match_ball:
         match_ball.position += ball_velocity * delta
@@ -663,105 +666,102 @@ func _organic_part(parent: Node3D, part_name: String, local_pos: Vector3, dimens
     return part
 
 func _animate_players() -> void:
+    # All characters use the same rig hierarchy: SwimmerVisual contains the body,
+    # limbs and head. Horizontal = head-up front crawl; vertical = eggbeater tread.
     for i in range(home_players.size()):
         var player := home_players[i]
-        var moving := player == controlled_player and move_vector.length() > 0.12
-        player.position.y = -0.22 + 0.025 * sin(match_time * 2.1 + float(i))
-        if player != controlled_player and move_vector.length() < 0.1:
-            player.rotation.y = PI + 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
-        var left_arm := player.get_node_or_null("SwimmerVisual/ArmLeft") as Node3D
-        var right_arm := player.get_node_or_null("SwimmerVisual/ArmRight") as Node3D
-        var left_elbow := player.get_node_or_null("SwimmerVisual/ArmLeft/Elbow") as Node3D
-        var right_elbow := player.get_node_or_null("SwimmerVisual/ArmRight/Elbow") as Node3D
-        var left_leg := player.get_node_or_null("SwimmerVisual/LegLeft") as Node3D
-        var right_leg := player.get_node_or_null("SwimmerVisual/LegRight") as Node3D
-        if moving:
-            # Alternating front-crawl recovery and underwater pull, with a continuous flutter kick.
-            var phase := match_time * 7.0 + float(i) * 0.35
-            if left_arm:
-                left_arm.rotation.z = 0.12 + 0.88 * sin(phase)
-                left_arm.rotation.x = 0.34 * cos(phase)
-            if right_arm:
-                right_arm.rotation.z = 0.12 + 0.88 * sin(phase + PI)
-                right_arm.rotation.x = 0.34 * cos(phase + PI)
-            if left_elbow:
-                left_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase))
-            if right_elbow:
-                right_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase + PI))
-            if left_leg:
-                left_leg.rotation.x = 0.42 * sin(phase + PI)
-            if right_leg:
-                right_leg.rotation.x = 0.42 * sin(phase)
-            player.rotation.z = 0.045 * sin(phase)
-        elif player == controlled_player and has_ball and shot_windup:
-            # Visible overarm throwing wind-up: elbow back, shoulder cocked.
-            if right_arm:
-                right_arm.rotation.z = 1.65
-                right_arm.rotation.x = -0.75
-            if right_elbow:
-                right_elbow.rotation.z = -1.15
-            if left_arm:
-                left_arm.rotation.z = -0.28
-            if left_elbow:
-                left_elbow.rotation.z = -0.15
-            player.rotation.z = -0.08
-        elif player == controlled_player and has_ball:
-            # Ready-to-pass pose: right arm lifted with the ball held above the surface.
-            if left_arm:
-                left_arm.rotation.z = -0.08
-                left_arm.rotation.x = 0.08 * sin(match_time * 1.4)
-            if right_arm:
-                right_arm.rotation.z = 1.05
-                right_arm.rotation.x = -0.12
-            if left_elbow:
-                left_elbow.rotation.z = -0.18
-            if right_elbow:
-                right_elbow.rotation.z = -0.48
-            player.rotation.z = 0.0
-        else:
-            if left_leg:
-                left_leg.rotation.x = 0.12 * sin(match_time * 2.2 + float(i))
-            if right_leg:
-                right_leg.rotation.x = 0.12 * sin(match_time * 2.2 + float(i) + PI)
-            # Gentle treading-water motion while waiting for play.
-            var phase_idle := match_time * 2.4 + float(i)
-            if left_arm:
-                left_arm.rotation.z = -0.18 + 0.12 * sin(phase_idle)
-                left_arm.rotation.x = 0.10 * sin(phase_idle)
-            if right_arm:
-                right_arm.rotation.z = 0.18 + 0.12 * sin(phase_idle + PI)
-                right_arm.rotation.x = 0.10 * sin(phase_idle + PI)
-            if left_elbow:
-                left_elbow.rotation.z = -0.12
-            if right_elbow:
-                right_elbow.rotation.z = -0.12
-            player.rotation.z = 0.0
+        _animate_single_player(player, i, player == controlled_player, true)
 
     for i in range(away_players.size()):
         var player := away_players[i]
-        player.position.y = -0.22 + 0.025 * sin(match_time * 2.0 + float(i) + 1.0)
-        player.rotation.y = 0.035 * sin(match_time * 0.9 + float(i))
-        var left_arm := player.get_node_or_null("ArmLeft") as Node3D
-        var right_arm := player.get_node_or_null("ArmRight") as Node3D
-        var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
-        var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
-        var phase := match_time * 6.5 + float(i) * 0.4
-        var left_leg := player.get_node_or_null("LegLeft") as Node3D
-        var right_leg := player.get_node_or_null("LegRight") as Node3D
-        if left_leg:
-            left_leg.rotation.x = 0.40 * sin(phase + PI)
-        if right_leg:
-            right_leg.rotation.x = 0.40 * sin(phase)
+        _animate_single_player(player, i, false, false)
+
+func _animate_single_player(player: Node3D, index: int, is_controlled: bool, is_home: bool) -> void:
+    var swimming := is_controlled and move_vector.length() > 0.12
+    var carrying := is_controlled and has_ball
+    var throwing := carrying and shot_windup
+    var visual := player.get_node_or_null("SwimmerVisual") as Node3D
+    if visual == null:
+        return
+
+    # A player with no forward input treads water upright. On movement the
+    # complete swimmer smoothly rolls onto the chest into the horizontal crawl.
+    var target_tilt := PI * 0.5 if swimming or not (is_controlled and has_ball) else 0.0
+    if is_controlled and not swimming:
+        target_tilt = 0.0
+    visual.rotation.x = lerp_angle(visual.rotation.x, target_tilt, 7.0 * get_process_delta_time())
+
+    var target_root_y := -0.22 if swimming else -0.72
+    player.position.y = lerpf(player.position.y, target_root_y, 5.0 * get_process_delta_time())
+    if not is_controlled:
+        player.position.y = -0.22 + 0.025 * sin(match_time * 2.0 + float(index))
+
+    var phase := match_time * 7.2 + float(index) * 0.35
+    var left_arm := player.get_node_or_null("SwimmerVisual/ArmLeft") as Node3D
+    var right_arm := player.get_node_or_null("SwimmerVisual/ArmRight") as Node3D
+    var left_elbow := player.get_node_or_null("SwimmerVisual/ArmLeft/Elbow") as Node3D
+    var right_elbow := player.get_node_or_null("SwimmerVisual/ArmRight/Elbow") as Node3D
+    var left_leg := player.get_node_or_null("SwimmerVisual/LegLeft") as Node3D
+    var right_leg := player.get_node_or_null("SwimmerVisual/LegRight") as Node3D
+
+    if swimming:
+        # Alternating head-up freestyle: one arm recovers over the surface while
+        # the opposite arm catches and pulls underwater; legs flutter continuously.
         if left_arm:
-            left_arm.rotation.z = 0.10 + 0.82 * sin(phase)
-            left_arm.rotation.x = 0.30 * cos(phase)
+            left_arm.rotation.z = 0.18 + 0.92 * sin(phase)
+            left_arm.rotation.x = 0.38 * cos(phase)
         if right_arm:
-            right_arm.rotation.z = 0.10 + 0.82 * sin(phase + PI)
-            right_arm.rotation.x = 0.30 * cos(phase + PI)
+            right_arm.rotation.z = 0.18 + 0.92 * sin(phase + PI)
+            right_arm.rotation.x = 0.38 * cos(phase + PI)
         if left_elbow:
-            left_elbow.rotation.z = -0.28 - 0.38 * maxf(0.0, sin(phase))
+            left_elbow.rotation.z = -0.22 - 0.48 * maxf(0.0, sin(phase + 0.35))
         if right_elbow:
-            right_elbow.rotation.z = -0.28 - 0.38 * maxf(0.0, sin(phase + PI))
+            right_elbow.rotation.z = -0.22 - 0.48 * maxf(0.0, sin(phase + PI + 0.35))
+        if left_leg:
+            left_leg.rotation.x = 0.36 * sin(phase * 1.7 + PI)
+        if right_leg:
+            right_leg.rotation.x = 0.36 * sin(phase * 1.7)
+        player.rotation.z = 0.035 * sin(phase)
+    elif carrying:
+        # Vertical eggbeater stance. Left arm balances at the surface; right
+        # elbow stays bent and the palm presents the ball above the water.
+        if left_arm:
+            left_arm.rotation.z = -0.12 + 0.08 * sin(match_time * 2.0)
+            left_arm.rotation.x = 0.10 * sin(match_time * 1.8)
+        if right_arm:
+            right_arm.rotation.z = 1.02 if not throwing else 1.55
+            right_arm.rotation.x = -0.10 if not throwing else -0.72
+        if left_elbow:
+            left_elbow.rotation.z = -0.16
+        if right_elbow:
+            right_elbow.rotation.z = -0.52 if not throwing else -1.05
+        if left_leg:
+            left_leg.rotation.x = 0.28 * sin(match_time * 4.0 + float(index))
+        if right_leg:
+            right_leg.rotation.x = 0.28 * sin(match_time * 4.0 + float(index) + PI)
+        player.rotation.z = -0.035 * sin(match_time * 1.6)
+    else:
+        # Idle players tread water with their heads up and hands sculling.
+        if left_arm:
+            left_arm.rotation.z = -0.20 + 0.13 * sin(match_time * 2.3 + float(index))
+            left_arm.rotation.x = 0.12 * sin(match_time * 2.0 + float(index))
+        if right_arm:
+            right_arm.rotation.z = 0.20 + 0.13 * sin(match_time * 2.3 + float(index) + PI)
+            right_arm.rotation.x = 0.12 * sin(match_time * 2.0 + float(index) + PI)
+        if left_elbow:
+            left_elbow.rotation.z = -0.14
+        if right_elbow:
+            right_elbow.rotation.z = -0.14
+        if left_leg:
+            left_leg.rotation.x = 0.30 * sin(match_time * 3.8 + float(index))
+        if right_leg:
+            right_leg.rotation.x = 0.30 * sin(match_time * 3.8 + float(index) + PI)
+        player.rotation.z = 0.0
+
+    if is_home and not is_controlled:
+        player.rotation.y = PI + 0.035 * sin(match_time * 0.8 + float(index) * 1.7)
+    elif not is_home:
+        player.rotation.y = 0.035 * sin(match_time * 0.9 + float(index))
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
