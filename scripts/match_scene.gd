@@ -311,12 +311,13 @@ func _update_camera() -> void:
             broadcast_camera.position = Vector3(17.5, 5.2, 7.0)
             broadcast_camera.look_at(Vector3(0.0, 0.55, -1.5), Vector3.UP)
         3:
-            # Follow behind the controlled swimmer; movement remains camera-relative.
+            # Follow the swimmer's position with a stable pool-aligned heading.
+            # Do not rotate the camera with the swimmer: doing so feeds camera-relative
+            # input back into the player's facing and causes continuous spinning.
             if controlled_player:
-                var behind := controlled_player.global_transform.basis.z.normalized()
                 var follow_target := controlled_player.global_position + Vector3(0.0, 0.45, 0.0)
-                var follow_position := controlled_player.global_position + behind * 6.5 + Vector3(0.0, 3.8, 0.0)
-                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.28)
+                var follow_position := controlled_player.global_position + Vector3(0.0, 3.8, 6.5)
+                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.18)
                 broadcast_camera.look_at(follow_target, Vector3.UP)
     if not broadcast_camera.current:
         broadcast_camera.make_current()
