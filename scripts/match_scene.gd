@@ -296,15 +296,29 @@ func _create_broadcast_camera() -> void:
 func _update_camera() -> void:
     if broadcast_camera == null:
         return
-    if camera_mode == 0:
-        # Broadcast angle: closer to the pool, with the whole tactical shape readable.
-        broadcast_camera.position = Vector3(16.5, 9.2, 0.0)
-        broadcast_camera.look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP)
-    else:
-        # Goal-end camera: fixed behind our own goal, looking down the pool.
-        var goal_view := Vector3(0.0, 11.5, 22.0)
-        broadcast_camera.position = broadcast_camera.position.lerp(goal_view, 0.10)
-        broadcast_camera.look_at(Vector3(0.0, 0.45, 1.0), Vector3.UP)
+    match camera_mode:
+        0:
+            # Broadcast: tactical view from the long side.
+            var broadcast_target := Vector3(0.0, 0.25, 0.0)
+            broadcast_camera.position = broadcast_camera.position.lerp(Vector3(16.5, 9.2, 0.0), 0.16)
+            broadcast_camera.look_at(broadcast_target, Vector3.UP)
+        1:
+            # Behind our own goal, looking toward the opposite end.
+            var goal_view := Vector3(0.0, 11.5, 22.0)
+            broadcast_camera.position = broadcast_camera.position.lerp(goal_view, 0.16)
+            broadcast_camera.look_at(Vector3(0.0, 0.45, 1.0), Vector3.UP)
+        2:
+            # Low sideline angle for a broadcast-style close-up.
+            broadcast_camera.position = broadcast_camera.position.lerp(Vector3(20.0, 5.8, 8.0), 0.16)
+            broadcast_camera.look_at(Vector3(0.0, 0.45, -1.0), Vector3.UP)
+        3:
+            # Follow behind the controlled swimmer; movement remains camera-relative.
+            if controlled_player:
+                var behind := controlled_player.global_transform.basis.z.normalized()
+                var follow_target := controlled_player.global_position + Vector3(0.0, 0.45, 0.0)
+                var follow_position := controlled_player.global_position + behind * 8.0 + Vector3(0.0, 5.0, 0.0)
+                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.18)
+                broadcast_camera.look_at(follow_target, Vector3.UP)
     if not broadcast_camera.current:
         broadcast_camera.make_current()
 
@@ -479,6 +493,7 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         arm_mesh.height = 0.68
         arm_mesh.material = _mat(colors[2])
         arm.mesh = arm_mesh
+        arm.name = "ArmLeft" if side < 0.0 else "ArmRight"
         arm.position = Vector3(side * 0.48, 0.42, -0.02)
         arm.rotation_degrees.z = side * -22.0
         root.add_child(arm)
@@ -511,13 +526,23 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
 func _animate_players() -> void:
     for i in range(home_players.size()):
         var player := home_players[i]
-        if player != controlled_player:
-            player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
-        player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
+        player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
+        if player != controlled_player and move_vector.length() < 0.1:
+            player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
+        var left_arm := player.get_node_or_null("ArmLeft") as MeshInstance3D
+        var right_arm := player.get_node_or_null("ArmRight") as MeshInstance3D
+        if left_arm and right_arm:
+            left_arm.rotation.z = -0.28 + 0.30 * sin(match_time * 3.2 + float(i))
+            right_arm.rotation.z = 0.28 + 0.30 * sin(match_time * 3.2 + float(i) + PI)
     for i in range(away_players.size()):
         var player := away_players[i]
         player.position.y = 0.035 * sin(match_time * 2.0 + float(i) + 1.0)
         player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(i))
+        var left_arm := player.get_node_or_null("ArmLeft") as MeshInstance3D
+        var right_arm := player.get_node_or_null("ArmRight") as MeshInstance3D
+        if left_arm and right_arm:
+            left_arm.rotation.z = -0.28 + 0.30 * sin(match_time * 3.0 + float(i) + 1.0)
+            right_arm.rotation.z = 0.28 + 0.30 * sin(match_time * 3.0 + float(i) + PI)
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
