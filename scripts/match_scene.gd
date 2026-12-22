@@ -2,21 +2,34 @@ extends Node3D
 
 const SwipeShotControllerScript = preload("res://scripts/swipe_shot_controller.gd")
 
+const POOL_LENGTH := 30.0
+const POOL_WIDTH := 20.0
+const WATER_Y := 0.0
+
 var elapsed := 0.0
 var score_home := 0
 var score_away := 0
 var status_label: Label
 var action_label: Label
 var swipe_controller
-var controlled_player: MeshInstance3D
+var controlled_player: Node3D
 var move_touch_active := false
 var move_touch_index := -1
 var move_origin := Vector2.ZERO
 var move_vector := Vector2.ZERO
 var move_speed := 4.0
+var home_team_name := "SERBIA"
+var away_team_name := "SPAIN"
+var home_colors: Array = [Color("#d92735"), Color("#174b9b"), Color("#f4f4f4")]
+var away_colors: Array = [Color("#e52d38"), Color("#f2c230"), Color("#f4f4f4")]
 
 func _ready() -> void:
-    _build_prototype_pool()
+    if get_tree().has_meta("selected_team_name"):
+        home_team_name = str(get_tree().get_meta("selected_team_name"))
+    home_colors = _team_colors(home_team_name)
+    away_colors = _team_colors(away_team_name)
+    _build_olympic_venue()
+    _build_players()
     _build_hud()
     swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
@@ -25,14 +38,15 @@ func _ready() -> void:
 func _process(delta: float) -> void:
     elapsed += delta
     if status_label:
-        status_label.text = "WPL 3D   |   %02d:%02d   |   %d  —  %d" % [
-            int(elapsed) / 60, int(elapsed) % 60, score_home, score_away
+        status_label.text = "%s  %02d:%02d  %d — %d  %s" % [
+            home_team_name, int(elapsed) / 60, int(elapsed) % 60,
+            score_home, score_away, away_team_name
         ]
     if controlled_player and move_vector.length() > 0.05:
         controlled_player.position.x += move_vector.x * move_speed * delta
         controlled_player.position.z += move_vector.y * move_speed * delta
-        controlled_player.position.x = clampf(controlled_player.position.x, -9.0, 9.0)
-        controlled_player.position.z = clampf(controlled_player.position.z, -4.7, 4.7)
+        controlled_player.position.x = clampf(controlled_player.position.x, -9.2, 9.2)
+        controlled_player.position.z = clampf(controlled_player.position.z, -14.0, 14.0)
 
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
@@ -65,76 +79,226 @@ func _input(event: InputEvent) -> void:
         move_vector = ((event.position - move_origin) / 85.0).limit_length(1.0)
         get_viewport().set_input_as_handled()
 
-func _build_prototype_pool() -> void:
-    var water := MeshInstance3D.new()
-    var plane := PlaneMesh.new()
-    plane.size = Vector2(22, 12)
-    var mat := StandardMaterial3D.new()
-    mat.albedo_color = Color("#087eaa")
-    mat.roughness = 0.22
-    mat.metallic = 0.12
-    plane.material = mat
-    water.mesh = plane
-    water.position.y = -0.5
-    add_child(water)
+func _team_colors(team_name: String) -> Array:
+    match team_name:
+        "SERBIA": return [Color("#d92735"), Color("#174b9b"), Color.WHITE]
+        "SPAIN": return [Color("#d92735"), Color("#f2c230"), Color.WHITE]
+        "ITALY": return [Color("#1689c9"), Color.WHITE, Color("#23965b")]
+        "CROATIA": return [Color("#d92735"), Color.WHITE, Color("#174b9b")]
+        "TURKEY": return [Color("#d92735"), Color.WHITE, Color("#d92735")]
+        "SLOVENIA": return [Color.WHITE, Color("#174b9b"), Color("#d92735")]
+        "SLOVAKIA": return [Color.WHITE, Color("#174b9b"), Color("#d92735")]
+        "RUSSIA": return [Color.WHITE, Color("#174b9b"), Color("#d92735")]
+        "BULGARIA": return [Color.WHITE, Color("#23965b"), Color("#d92735")]
+        "UKRAINE": return [Color("#1689c9"), Color("#f2c230"), Color.WHITE]
+        _: return [Color("#d92735"), Color("#174b9b"), Color.WHITE]
+
+func _mat(color: Color, roughness := 0.45, metallic := 0.0) -> StandardMaterial3D:
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = roughness
+    material.metallic = metallic
+    return material
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, color: Color) -> MeshInstance3D:
+    var item := MeshInstance3D.new()
+    var mesh := BoxMesh.new()
+    mesh.size = size
+    mesh.material = _mat(color)
+    item.mesh = mesh
+    item.position = pos
+    parent.add_child(item)
+    return item
+
+func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color: Color) -> MeshInstance3D:
+    var item := MeshInstance3D.new()
+    var mesh := CylinderMesh.new()
+    mesh.top_radius = radius
+    mesh.bottom_radius = radius
+    mesh.height = height
+    mesh.radial_segments = 12
+    mesh.material = _mat(color)
+    item.mesh = mesh
+    item.position = pos
+    parent.add_child(item)
+    return item
+
+func _build_olympic_venue() -> void:
+    var deck := _box(self, Vector3(34, 0.7, 24), Vector3(0, -0.75, 0), Color("#dce4e8"))
+    deck.name = "OlympicPoolDeck"
+    _box(self, Vector3(30.8, 0.22, 20.8), Vector3(0, -0.27, 0), Color("#087eaa"))
+    var water := _box(self, Vector3(30.0, 0.12, 20.0), Vector3(0, -0.12, 0), Color("#079bc4"))
+    water.name = "PoolWaterSurface"
+
+    # Competition markings: goal lines, 2 m, 5 m and halfway.
+    for z in [-15.0, -13.0, -10.0, 0.0, 10.0, 13.0, 15.0]:
+        var line_color := Color.WHITE
+        if absf(z) == 10.0:
+            line_color = Color("#f3d23b")
+        elif absf(z) == 13.0:
+            line_color = Color("#e34a4a")
+        _box(self, Vector3(30.0, 0.025, 0.055), Vector3(0, 0.0, z), line_color)
+    for x in [-15.0, 15.0]:
+        _box(self, Vector3(0.055, 0.025, 20.0), Vector3(x, 0.0, 0), Color.WHITE)
+
+    # Floating lane ropes along the long sides, with alternating floats.
+    for x in [-10.2, 10.2]:
+        for i in range(61):
+            var z := -15.0 + float(i) * 0.5
+            var buoy_color := Color("#e34a4a") if i < 5 or i > 55 else Color("#f2f4f5")
+            if i >= 20 and i <= 40:
+                buoy_color = Color("#f2d13d")
+            _cylinder(self, 0.075, 0.16, Vector3(x, 0.12, z), buoy_color).rotation_degrees.x = 90
+
+    # End goals with white frames and visible net crossbars.
+    _make_goal(Vector3(0, 0.05, -14.7))
+    _make_goal(Vector3(0, 0.05, 14.7))
+
+    # Olympic indoor arena seating, lights and roof trusses.
+    for side in [-1.0, 1.0]:
+        for tier in range(3):
+            _box(self, Vector3(3.2, 0.55, 23.0),
+                Vector3(side * (12.2 + tier * 1.05), 0.45 + tier * 0.62, 0),
+                [Color("#174b72"), Color("#1b5b82"), Color("#287398")][tier])
+        for i in range(18):
+            var z := -10.5 + float(i) * 1.23
+            var crowd_color := [Color("#f0f3f5"), Color("#e3b94d"), Color("#d85a59"), Color("#4c91b4")][i % 4]
+            _box(self, Vector3(0.22, 0.32, 0.22), Vector3(side * 12.0, 2.45, z), crowd_color)
+
+    for x in [-13.5, 13.5]:
+        var lamp := OmniLight3D.new()
+        lamp.position = Vector3(x, 8.0, 0)
+        lamp.light_energy = 2.0
+        lamp.omni_range = 22.0
+        add_child(lamp)
+
+    var ambient := WorldEnvironment.new()
+    var env := Environment.new()
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color("#071a2b")
+    env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    env.ambient_light_color = Color("#9fc9df")
+    env.ambient_light_energy = 0.75
+    ambient.environment = env
+    add_child(ambient)
 
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-55, -25, 0)
-    sun.light_energy = 1.5
+    sun.light_energy = 1.0
     add_child(sun)
 
+    # Elevated sideline broadcast camera, framing the entire pool.
     var camera := Camera3D.new()
-    camera.position = Vector3(0, 10, 13)
-    camera.rotation_degrees = Vector3(-32, 0, 0)
+    camera.name = "BroadcastCamera"
+    camera.position = Vector3(0, 25.5, 27.5)
+    camera.look_at(Vector3(0, 0.0, 0), Vector3.UP)
+    camera.fov = 49.0
     camera.current = true
     add_child(camera)
 
-    _make_goal(Vector3(0, 0, -5.2))
-    _make_goal(Vector3(0, 0, 5.2))
-    _make_player(Vector3(-3, 0, 1.5), Color("#e7e9ed"), true)
-    _make_player(Vector3(3, 0, -1.5), Color("#e84d42"), false)
-
 func _make_goal(pos: Vector3) -> void:
-    var goal := MeshInstance3D.new()
-    var box := BoxMesh.new()
-    box.size = Vector3(2.4, 1.1, 0.12)
-    box.material = StandardMaterial3D.new()
-    box.material.albedo_color = Color("#f4f4f4")
-    goal.mesh = box
-    goal.position = pos + Vector3(0, 0.6, 0)
-    add_child(goal)
+    var frame_color := Color("#f5f7f8")
+    var z_sign := signf(pos.z)
+    var goal_root := Node3D.new()
+    goal_root.position = pos
+    add_child(goal_root)
+    _box(goal_root, Vector3(3.0, 0.16, 0.16), Vector3(0, 1.15, 0), frame_color)
+    _box(goal_root, Vector3(0.16, 1.15, 0.16), Vector3(-1.42, 0.58, 0), frame_color)
+    _box(goal_root, Vector3(0.16, 1.15, 0.16), Vector3(1.42, 0.58, 0), frame_color)
+    for x in [-1.35, -0.9, -0.45, 0.0, 0.45, 0.9, 1.35]:
+        _box(goal_root, Vector3(0.025, 1.0, 0.025), Vector3(x, 0.58, -0.48 * z_sign), Color("#d7e1e6"))
+    for y in [0.2, 0.55, 0.9]:
+        _box(goal_root, Vector3(2.7, 0.025, 0.025), Vector3(0, y, -0.48 * z_sign), Color("#d7e1e6"))
 
-func _make_player(pos: Vector3, color: Color, is_controlled: bool) -> void:
-    var player := MeshInstance3D.new()
-    var sphere := SphereMesh.new()
-    sphere.radius = 0.42
-    sphere.height = 0.84
-    sphere.material = StandardMaterial3D.new()
-    sphere.material.albedo_color = color
-    player.mesh = sphere
-    player.position = pos + Vector3(0, 0.35, 0)
-    add_child(player)
+func _build_players() -> void:
+    var home_positions := [
+        Vector3(-7.0, 0, 10.0), Vector3(-3.8, 0, 11.0), Vector3(0, 0, 10.5),
+        Vector3(3.8, 0, 11.0), Vector3(7.0, 0, 10.0), Vector3(-1.0, 0, 7.0),
+        Vector3(0, 0, 13.4)
+    ]
+    var away_positions := [
+        Vector3(-7.0, 0, -10.0), Vector3(-3.8, 0, -11.0), Vector3(0, 0, -10.5),
+        Vector3(3.8, 0, -11.0), Vector3(7.0, 0, -10.0), Vector3(1.0, 0, -7.0),
+        Vector3(0, 0, -13.4)
+    ]
+    for i in range(7):
+        var is_goalie := i == 6
+        var home_player := _make_player(home_positions[i], home_colors, i == 5, i + 1, is_goalie)
+        if i == 5:
+            controlled_player = home_player
+        _make_player(away_positions[i], away_colors, false, i + 1, is_goalie)
+
+func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
+    var root := Node3D.new()
+    root.position = pos
+    add_child(root)
+
+    # Floating upper body and shoulders above the waterline.
+    var torso := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.43
+    capsule.height = 1.05
+    capsule.material = _mat(colors[0])
+    torso.mesh = capsule
+    torso.position.y = 0.43
+    root.add_child(torso)
+
+    var chest_band := _box(root, Vector3(0.62, 0.12, 0.48), Vector3(0, 0.48, 0), colors[1])
+    chest_band.rotation_degrees.z = -8
+    for side in [-1.0, 1.0]:
+        var arm := MeshInstance3D.new()
+        var arm_mesh := CapsuleMesh.new()
+        arm_mesh.radius = 0.13
+        arm_mesh.height = 0.68
+        arm_mesh.material = _mat(colors[2])
+        arm.mesh = arm_mesh
+        arm.position = Vector3(side * 0.48, 0.42, -0.02)
+        arm.rotation_degrees.z = side * -22.0
+        root.add_child(arm)
+
+    var cap_color: Color = Color("#f2f4f5") if is_goalie else Color(colors[1])
+    var cap := _cylinder(root, 0.34, 0.18, Vector3(0, 1.02, 0), cap_color)
+    cap.name = "NumberedWaterPoloCap"
+    var cap_number := Label3D.new()
+    cap_number.text = str(number + (10 if is_goalie else 0))
+    cap_number.font_size = 48
+    cap_number.pixel_size = 0.006
+    cap_number.position = Vector3(0, 1.14, 0.27)
+    cap_number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    cap_number.modulate = Color("#132638")
+    root.add_child(cap_number)
+
+    if is_goalie:
+        _cylinder(root, 0.38, 0.07, Vector3(0, 1.13, 0), Color("#f0c43a"))
     if is_controlled:
-        controlled_player = player
+        var marker := MeshInstance3D.new()
+        var ring := TorusMesh.new()
+        ring.inner_radius = 0.5
+        ring.outer_radius = 0.56
+        ring.material = _mat(Color("#f4df58"), 0.3, 0.2)
+        marker.mesh = ring
+        marker.position.y = 0.05
+        root.add_child(marker)
+    return root
 
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
     status_label = Label.new()
     status_label.position = Vector2(24, 18)
-    status_label.add_theme_font_size_override("font_size", 26)
+    status_label.add_theme_font_size_override("font_size", 25)
     status_label.add_theme_color_override("font_color", Color.WHITE)
     layer.add_child(status_label)
 
     var hint := Label.new()
-    hint.text = "MOVE: DRAG LEFT HALF     SHOOT: TAP / SWIPE RIGHT HALF"
-    hint.position = Vector2(24, 64)
+    hint.text = "OLYMPIC AQUATICS ARENA   •   BROADCAST CAMERA"
+    hint.position = Vector2(24, 62)
     hint.add_theme_font_size_override("font_size", 15)
     hint.add_theme_color_override("font_color", Color("#bdefff"))
     layer.add_child(hint)
 
     action_label = Label.new()
-    action_label.position = Vector2(24, 92)
+    action_label.position = Vector2(24, 88)
     action_label.add_theme_font_size_override("font_size", 18)
     action_label.add_theme_color_override("font_color", Color("#ffe28a"))
     layer.add_child(action_label)
