@@ -22,6 +22,8 @@ var away_players: Array[Node3D] = []
 var home_goalie: Node3D
 var away_goalie: Node3D
 var pass_target: Node3D
+var shoot_button_tracking := false
+var shoot_button_start := Vector2.ZERO
 var match_time := 0.0
 var move_touch_active := false
 var move_touch_index := -1
@@ -251,8 +253,8 @@ func _build_olympic_venue() -> void:
 func _create_broadcast_camera() -> void:
     var camera := Camera3D.new()
     camera.name = "BroadcastCamera"
-    camera.position = Vector3(23.0, 16.0, 0.0)
-    camera.fov = 49.0
+    camera.position = Vector3(19.0, 10.5, 0.0)
+    camera.fov = 43.0
     camera.near = 0.1
     camera.far = 200.0
     add_child(camera)
@@ -366,17 +368,59 @@ func _build_pass_button() -> void:
     pass_button.name = "PassButton"
     pass_button.text = "PASS"
     pass_button.add_theme_font_size_override("font_size", 22)
-    pass_button.custom_minimum_size = Vector2(128, 58)
+    pass_button.custom_minimum_size = Vector2(112, 58)
     pass_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-    pass_button.offset_left = -158
+    pass_button.offset_left = -286
     pass_button.offset_top = -92
-    pass_button.offset_right = -24
+    pass_button.offset_right = -166
     pass_button.offset_bottom = -28
     pass_button.pressed.connect(_pass_ball)
     var layer := get_node_or_null("HUD")
     if layer == null:
         layer = get_child(0)
     layer.add_child(pass_button)
+
+    var shoot_button := Button.new()
+    shoot_button.name = "ShootButton"
+    shoot_button.text = "SHOOT\nTAP / SWIPE"
+    shoot_button.add_theme_font_size_override("font_size", 19)
+    shoot_button.custom_minimum_size = Vector2(148, 68)
+    shoot_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    shoot_button.offset_left = -158
+    shoot_button.offset_top = -98
+    shoot_button.offset_right = -20
+    shoot_button.offset_bottom = -22
+    shoot_button.mouse_filter = Control.MOUSE_FILTER_STOP
+    shoot_button.gui_input.connect(_on_shoot_button_gui_input)
+    layer.add_child(shoot_button)
+
+func _on_shoot_button_gui_input(event: InputEvent) -> void:
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            shoot_button_tracking = true
+            shoot_button_start = event.position
+            get_viewport().set_input_as_handled()
+        elif shoot_button_tracking:
+            shoot_button_tracking = false
+            _emit_shot_from_swipe(event.position - shoot_button_start)
+            get_viewport().set_input_as_handled()
+    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+        if event.pressed:
+            shoot_button_tracking = true
+            shoot_button_start = event.position
+            get_viewport().set_input_as_handled()
+        elif shoot_button_tracking:
+            shoot_button_tracking = false
+            _emit_shot_from_swipe(event.position - shoot_button_start)
+            get_viewport().set_input_as_handled()
+
+func _emit_shot_from_swipe(swipe: Vector2) -> void:
+    if swipe.length() < 45.0:
+        _on_shot_requested("normal")
+    elif absf(swipe.x) > absf(swipe.y):
+        _on_shot_requested("back_shot" if swipe.x > 0.0 else "feint")
+    else:
+        _on_shot_requested("lob" if swipe.y < 0.0 else "water_skip")
 
 func _pass_ball() -> void:
     if not has_ball or not controlled_player or not match_ball:
@@ -442,10 +486,14 @@ func _build_hud() -> void:
     layer.add_child(action_label)
 
 func _on_shot_requested(shot_type: String) -> void:
-    if action_label:
-        action_label.text = "SHOT: " + shot_type.to_upper()
     if not match_ball:
         return
+    if not has_ball:
+        if action_label:
+            action_label.text = "NO BALL — WIN POSSESSION"
+        return
+    if action_label:
+        action_label.text = "SHOT: " + shot_type.to_upper()
     has_ball = false
     pass_target = null
     ball_in_flight = true
