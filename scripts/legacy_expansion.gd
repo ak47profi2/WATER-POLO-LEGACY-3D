@@ -1,12 +1,14 @@
 extends Node
 
 const CAREER_PATH := "user://wpl3d_career.cfg"
-const CAMERA_NAMES := ["BROADCAST", "OWN GOAL", "SIDELINE", "FOLLOW ATTACK"]
+const CAMERA_NAMES := ["BROADCAST", "OWN GOAL", "SIDELINE", "PLAYER FOLLOW"]
 
 var host: Node3D
 var camera_button: Button
 var stamina_bar: ProgressBar
 var stamina_label: Label
+var pause_button: Button
+var pause_panel: PanelContainer
 var camera_index := 0
 var stamina := 100.0
 var last_goals := 0
@@ -14,6 +16,7 @@ var career_xp := 0
 var career_level := 1
 var career_mode := false
 var mode_name := "QUICK MATCH"
+var paused := false
 
 func _ready() -> void:
     process_priority = 10
@@ -26,11 +29,10 @@ func _ready() -> void:
     _build_expansion_hud()
     _layout_hud()
     get_viewport().size_changed.connect(_layout_hud)
-    if host.has_method("_set_camera_mode"):
-        host.call("_set_camera_mode", 0)
+    _set_camera(0)
 
 func _process(delta: float) -> void:
-    if host == null:
+    if host == null or paused:
         return
     var sprinting := bool(host.get("sprint_active"))
     if sprinting and stamina > 0.0:
@@ -43,7 +45,6 @@ func _process(delta: float) -> void:
         stamina_bar.value = stamina
     if stamina_label:
         stamina_label.text = "STAMINA  %d%%" % int(stamina)
-    _apply_camera()
     if career_mode:
         var goals := int(host.get("score_home"))
         if goals > last_goals:
@@ -60,12 +61,24 @@ func _build_expansion_hud() -> void:
     camera_button.text = "CAM: BROADCAST"
     camera_button.add_theme_font_size_override("font_size", 15)
     camera_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-    camera_button.offset_left = -190
+    camera_button.offset_left = -210
     camera_button.offset_top = 18
-    camera_button.offset_right = -86
+    camera_button.offset_right = -102
     camera_button.offset_bottom = 66
     camera_button.pressed.connect(_cycle_camera)
     layer.add_child(camera_button)
+
+    pause_button = Button.new()
+    pause_button.name = "PauseButton"
+    pause_button.text = "Ⅱ"
+    pause_button.add_theme_font_size_override("font_size", 22)
+    pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+    pause_button.offset_left = -88
+    pause_button.offset_top = 18
+    pause_button.offset_right = -22
+    pause_button.offset_bottom = 66
+    pause_button.pressed.connect(_toggle_pause)
+    layer.add_child(pause_button)
 
     stamina_label = Label.new()
     stamina_label.name = "StaminaLabel"
@@ -117,53 +130,73 @@ func _build_expansion_hud() -> void:
         career_label.offset_bottom = 162
         layer.add_child(career_label)
 
+    pause_panel = PanelContainer.new()
+    pause_panel.name = "PausePanel"
+    pause_panel.visible = false
+    pause_panel.set_anchors_preset(Control.PRESET_CENTER)
+    pause_panel.offset_left = -190
+    pause_panel.offset_top = -135
+    pause_panel.offset_right = 190
+    pause_panel.offset_bottom = 135
+    layer.add_child(pause_panel)
+    var pause_contents := VBoxContainer.new()
+    pause_contents.add_theme_constant_override("separation", 14)
+    pause_panel.add_child(pause_contents)
+    var pause_title := Label.new()
+    pause_title.text = "MATCH PAUSED"
+    pause_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    pause_title.add_theme_font_size_override("font_size", 24)
+    pause_contents.add_child(pause_title)
+    var resume := Button.new()
+    resume.text = "RESUME"
+    resume.custom_minimum_size.y = 48
+    resume.pressed.connect(_toggle_pause)
+    pause_contents.add_child(resume)
+    var menu := Button.new()
+    menu.text = "EXIT TO MENU"
+    menu.custom_minimum_size.y = 48
+    menu.pressed.connect(_exit_to_menu)
+    pause_contents.add_child(menu)
+
 func _cycle_camera() -> void:
-    camera_index = (camera_index + 1) % CAMERA_NAMES.size()
+    _set_camera(camera_index + 1)
+
+func _set_camera(index: int) -> void:
+    camera_index = posmod(index, CAMERA_NAMES.size())
     if camera_button:
         camera_button.text = "CAM: " + CAMERA_NAMES[camera_index]
-    _apply_camera()
+    if host:
+        host.set("camera_mode", camera_index)
+        if host.has_method("_update_camera"):
+            host.call("_update_camera")
 
-func _apply_camera() -> void:
-    var camera := host.get_node_or_null("BroadcastCamera") as Camera3D
-    if camera == null:
-        return
-    if camera_index == 0:
-        host.set("camera_mode", 0)
-        camera.position = Vector3(16.5, 9.2, 0.0)
-        camera.look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP)
-    elif camera_index == 1:
-        host.set("camera_mode", 1)
-        camera.position = camera.position.lerp(Vector3(0.0, 11.5, 22.0), 0.22)
-        camera.look_at(Vector3(0.0, 0.45, 1.0), Vector3.UP)
-    elif camera_index == 2:
-        host.set("camera_mode", 0)
-        camera.position = Vector3(19.0, 8.5, 17.0)
-        camera.look_at(Vector3(0.0, 0.2, 0.0), Vector3.UP)
-    else:
-        host.set("camera_mode", 0)
-        var player := host.get("controlled_player") as Node3D
-        if player:
-            var target := player.global_position
-            camera.position = camera.position.lerp(target + Vector3(12.0, 8.0, 5.0), 0.12)
-            camera.look_at(target + Vector3(0.0, 0.4, 0.0), Vector3.UP)
-    if not camera.current:
-        camera.make_current()
+func _toggle_pause() -> void:
+    paused = not paused
+    get_tree().paused = paused
+    if pause_panel:
+        pause_panel.visible = paused
+    if pause_button:
+        pause_button.text = "▶" if paused else "Ⅱ"
+
+func _exit_to_menu() -> void:
+    get_tree().paused = false
+    get_tree().change_scene_to_file("res://scenes/MainMenu.tscn")
 
 func _layout_hud() -> void:
     if host == null:
         return
     var viewport_size := get_viewport().get_visible_rect().size
-    var scale_factor := clampf(viewport_size.y / 720.0, 0.72, 1.18)
+    var scale_factor := clampf(viewport_size.y / 900.0, 0.78, 1.12)
     for node_name in ["PassButton", "ShootButton", "SprintButton", "PickupButton"]:
         var control := host.get_node_or_null("HUD/" + node_name) as Control
         if control:
             control.scale = Vector2.ONE * scale_factor
-    if camera_button:
-        camera_button.scale = Vector2.ONE * scale_factor
-    if stamina_bar:
-        stamina_bar.scale = Vector2.ONE * scale_factor
-    if stamina_label:
-        stamina_label.scale = Vector2.ONE * scale_factor
+    for control in [camera_button, pause_button, stamina_bar, stamina_label, pause_panel]:
+        if control:
+            control.scale = Vector2.ONE * scale_factor
+    var status := host.get_node_or_null("HUD/StatusLabel") as Label
+    if status:
+        status.add_theme_font_size_override("font_size", int(25 * scale_factor))
 
 func _load_career() -> void:
     var config := ConfigFile.new()
