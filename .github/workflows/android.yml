@@ -53,6 +53,9 @@ jobs:
       - name: Import project
         run: godot --headless --editor --path . --quit
 
+      - name: Smoke test match scene
+        run: godot --headless --path . --script res://tests/match_smoke.gd
+
       - name: Export Android
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ github.workspace }}/debug.keystore
