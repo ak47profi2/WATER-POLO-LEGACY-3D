@@ -311,13 +311,14 @@ func _update_camera() -> void:
             broadcast_camera.position = Vector3(17.5, 5.2, 7.0)
             broadcast_camera.look_at(Vector3(0.0, 0.55, -1.5), Vector3.UP)
         3:
-            # Follow the swimmer's position with a stable pool-aligned heading.
-            # Do not rotate the camera with the swimmer: doing so feeds camera-relative
-            # input back into the player's facing and causes continuous spinning.
+            # Dynamic diagonal sideline-follow camera: tracks the swimmer smoothly
+            # from behind and to the side, without inheriting the swimmer's rotation.
+            # The fixed world-space offset keeps joystick directions stable.
             if controlled_player:
-                var follow_target := controlled_player.global_position + Vector3(0.0, 0.45, 0.0)
-                var follow_position := controlled_player.global_position + Vector3(0.0, 3.8, 6.5)
-                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.18)
+                var follow_target := controlled_player.global_position + Vector3(0.0, 0.55, -0.8)
+                var follow_offset := Vector3(7.5, 5.2, 7.5)
+                var follow_position := controlled_player.global_position + follow_offset
+                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.12)
                 broadcast_camera.look_at(follow_target, Vector3.UP)
     if not broadcast_camera.current:
         broadcast_camera.make_current()
@@ -325,7 +326,7 @@ func _update_camera() -> void:
 func _set_camera_mode(mode: int) -> void:
     camera_mode = posmod(mode, 4)
     if camera_mode_button:
-        var names := ["BROADCAST", "OWN GOAL", "SIDELINE", "PLAYER FOLLOW"]
+        var names := ["BROADCAST", "OWN GOAL", "SIDELINE", "DYNAMIC SIDE"]
         camera_mode_button.text = "CAMERA: " + names[camera_mode]
     _update_camera()
 
