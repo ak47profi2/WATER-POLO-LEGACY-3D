@@ -177,7 +177,7 @@ func _process(delta: float) -> void:
         controlled_player.position.z = clampf(controlled_player.position.z, -14.0, 14.0)
         if world_move.length() > 0.05:
             # Character's face is modeled toward local -Z; rotate that direction into travel.
-            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(world_move.x, world_move.z), 8.0 * delta)
+            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(-world_move.x, -world_move.z), 8.0 * delta)
 
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
@@ -511,7 +511,7 @@ func _build_players() -> void:
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
     root.position = pos
-    root.rotation.y = PI if pos.z > 0.0 else 0.0
+    root.rotation.y = 0.0 if pos.z > 0.0 else PI
     root.scale = Vector3.ONE * (0.90 if not is_goalie else 0.88)
     add_child(root)
 
@@ -633,7 +633,7 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
             continue
         root.remove_child(child)
         swimmer_visual.add_child(child)
-    swimmer_visual.rotation.x = PI * 0.5
+    swimmer_visual.rotation.x = -PI * 0.5
     return root
 
 func _capsule_part(parent: Node3D, part_name: String, radius: float, height: float, local_pos: Vector3, color: Color) -> MeshInstance3D:
@@ -686,7 +686,7 @@ func _animate_single_player(player: Node3D, index: int, is_controlled: bool, is_
 
     # A player with no forward input treads water upright. On movement the
     # complete swimmer smoothly rolls onto the chest into the horizontal crawl.
-    var target_tilt := PI * 0.5 if swimming or not (is_controlled and has_ball) else 0.0
+    var target_tilt := -PI * 0.5 if swimming or not (is_controlled and has_ball) else 0.0
     if is_controlled and not swimming:
         target_tilt = 0.0
     visual.rotation.x = lerp_angle(visual.rotation.x, target_tilt, 7.0 * get_process_delta_time())
@@ -759,9 +759,9 @@ func _animate_single_player(player: Node3D, index: int, is_controlled: bool, is_
         player.rotation.z = 0.0
 
     if is_home and not is_controlled:
-        player.rotation.y = PI + 0.035 * sin(match_time * 0.8 + float(index) * 1.7)
+        player.rotation.y = 0.035 * sin(match_time * 0.8 + float(index) * 1.7)
     elif not is_home:
-        player.rotation.y = 0.035 * sin(match_time * 0.9 + float(index))
+        player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(index))
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
