@@ -21,6 +21,7 @@ var home_players: Array[Node3D] = []
 var away_players: Array[Node3D] = []
 var home_goalie: Node3D
 var away_goalie: Node3D
+var pass_target: Node3D
 var match_time := 0.0
 var move_touch_active := false
 var move_touch_index := -1
@@ -61,6 +62,14 @@ func _process(delta: float) -> void:
         match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
     elif ball_in_flight and match_ball:
         match_ball.position += ball_velocity * delta
+        if pass_target and match_ball.position.distance_to(pass_target.position + Vector3(0, 0.55, -0.12)) < 0.9:
+            controlled_player = pass_target
+            pass_target = null
+            ball_in_flight = false
+            has_ball = true
+            ball_velocity = Vector3.ZERO
+            if action_label:
+                action_label.text = "POSSESSION"
         ball_velocity.y -= 5.5 * delta
         if away_goalie and match_ball.position.z < -10.5 and match_ball.position.z > -14.5:
             var keeper_target := clampf(match_ball.position.x, -1.35, 1.35)
@@ -385,6 +394,7 @@ func _pass_ball() -> void:
         return
     has_ball = false
     ball_in_flight = true
+    pass_target = target
     match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
     var direction := (target.position + Vector3(0, 0.55, 0) - match_ball.position).normalized()
     ball_velocity = direction * 11.0
@@ -437,6 +447,7 @@ func _on_shot_requested(shot_type: String) -> void:
     if not match_ball:
         return
     has_ball = false
+    pass_target = null
     ball_in_flight = true
     if controlled_player and match_ball:
         match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
