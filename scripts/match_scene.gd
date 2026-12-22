@@ -1,15 +1,17 @@
 extends Node3D
 
+const SwipeShotControllerScript = preload("res://scripts/swipe_shot_controller.gd")
+
 var elapsed := 0.0
 var score_home := 0
 var score_away := 0
 var status_label: Label
-var swipe_controller: SwipeShotController
+var swipe_controller
 
 func _ready() -> void:
     _build_prototype_pool()
     _build_hud()
-    swipe_controller = SwipeShotController.new()
+    swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
     swipe_controller.shot_requested.connect(_on_shot_requested)
 
