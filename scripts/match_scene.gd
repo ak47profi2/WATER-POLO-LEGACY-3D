@@ -508,6 +508,7 @@ func _build_players() -> void:
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
     root.position = pos
+    root.rotation.y = PI if pos.z > 0.0 else 0.0
     root.scale = Vector3.ONE * (0.90 if not is_goalie else 0.88)
     add_child(root)
 
@@ -954,7 +955,6 @@ func _update_match_ai(delta: float) -> void:
         if p.position.distance_to(ball_pos) < (1.2 + skill * 0.8) and not home_attacking and not ball_in_flight:
             if randf() < (0.04 + skill * 0.08) * delta:
                 has_ball = false
-                controlled_player = null
                 ball_in_flight = true
                 match_ball.position = p.position + Vector3(0.5, 1.1, -0.2)
                 ball_velocity = Vector3(0.0, 2.0, 9.0)
