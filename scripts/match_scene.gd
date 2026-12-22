@@ -28,9 +28,11 @@ func _ready() -> void:
         home_team_name = str(get_tree().get_meta("selected_team_name"))
     home_colors = _team_colors(home_team_name)
     away_colors = _team_colors(away_team_name)
+    # Create the camera and HUD first so a later arena-building error cannot leave a blank screen.
+    _create_broadcast_camera()
+    _build_hud()
     _build_olympic_venue()
     _build_players()
-    _build_hud()
     swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
     swipe_controller.shot_requested.connect(_on_shot_requested)
@@ -187,14 +189,18 @@ func _build_olympic_venue() -> void:
     sun.light_energy = 1.0
     add_child(sun)
 
-    # Elevated sideline broadcast camera, framing the entire pool.
+    # Camera is created before the arena in _ready().
+
+func _create_broadcast_camera() -> void:
     var camera := Camera3D.new()
     camera.name = "BroadcastCamera"
-    camera.position = Vector3(25.5, 21.5, 7.0)
-    camera.fov = 53.0
+    camera.position = Vector3(30.0, 25.0, 0.0)
+    camera.fov = 62.0
+    camera.near = 0.1
+    camera.far = 200.0
     add_child(camera)
-    camera.look_at(Vector3(0, 0.0, 0), Vector3.UP)
-    camera.current = true
+    camera.look_at(Vector3.ZERO, Vector3.UP)
+    camera.make_current()
 
 func _make_goal(pos: Vector3) -> void:
     var frame_color := Color("#f5f7f8")
