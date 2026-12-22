@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
     if has_ball and controlled_player and match_ball:
         # Head-up dribble: ball tracks just ahead of the eyes, centered between
         # the wide, short alternating strokes; upright possession uses the raised palm.
-        var carrying_offset := Vector3(0.0, 0.34, -1.72) if move_vector.length() > 0.12 else Vector3(0.62, 1.12, -0.22)
+        var carrying_offset := Vector3(0.0, 0.34, 1.62) if move_vector.length() > 0.12 else Vector3(0.62, 1.12, -0.22)
         if move_vector.length() > 0.12:
             carrying_offset.x = 0.07 * sin(match_time * 7.0)
             carrying_offset.y += 0.035 * sin(match_time * 7.0)
@@ -685,15 +685,15 @@ func _animate_single_player(player: Node3D, index: int, is_controlled: bool, is_
 
     # A player with no forward input treads water upright. On movement the
     # complete swimmer smoothly rolls onto the chest into the horizontal crawl.
-    var target_tilt := PI * 0.5 if swimming or not (is_controlled and has_ball) else 0.0
+    var target_tilt := 1.34 if swimming or not (is_controlled and has_ball) else 0.0
     if is_controlled and not swimming:
         target_tilt = 0.0
     visual.rotation.x = lerp_angle(visual.rotation.x, target_tilt, 7.0 * get_process_delta_time())
 
-    var target_root_y := 0.12 if swimming else -0.72
+    var target_root_y := -0.05 if swimming else -0.72
     player.position.y = lerpf(player.position.y, target_root_y, 5.0 * get_process_delta_time())
     if not is_controlled:
-        player.position.y = 0.10 + 0.025 * sin(match_time * 2.0 + float(index))
+        player.position.y = -0.04 + 0.025 * sin(match_time * 2.0 + float(index))
 
     var phase := match_time * 7.2 + float(index) * 0.35
     var left_arm := player.get_node_or_null("SwimmerVisual/ArmLeft") as Node3D
@@ -757,10 +757,21 @@ func _animate_single_player(player: Node3D, index: int, is_controlled: bool, is_
             right_leg.rotation.x = 0.30 * sin(match_time * 3.8 + float(index) + PI)
         player.rotation.z = 0.0
 
-    if is_home and not is_controlled:
-        player.rotation.y = PI + 0.035 * sin(match_time * 0.8 + float(index) * 1.7)
-    elif not is_home:
-        player.rotation.y = 0.035 * sin(match_time * 0.9 + float(index))
+    # Face the actual swimming direction. The prone rig's forward axis is
+    # local +Z; when treading water upright, the face points along local -Z.
+    if not is_controlled:
+        var previous_pos: Vector3 = player.get_meta("last_facing_position", player.position)
+        var travel := player.position - previous_pos
+        if travel.length() > 0.015:
+            player.rotation.y = lerp_angle(player.rotation.y, atan2(travel.x, travel.z), 6.0 * get_process_delta_time())
+        else:
+            var idle_heading := PI if is_home else 0.0
+            player.rotation.y = lerp_angle(player.rotation.y, idle_heading, 2.5 * get_process_delta_time())
+        player.set_meta("last_facing_position", player.position)
+    elif not swimming:
+        # In the upright ready-to-pass stance the face is local -Z.
+        var ready_heading := 0.0 if is_home else PI
+        player.rotation.y = lerp_angle(player.rotation.y, ready_heading, 5.0 * get_process_delta_time())
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
