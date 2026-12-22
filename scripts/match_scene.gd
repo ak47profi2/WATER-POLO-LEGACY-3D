@@ -48,6 +48,16 @@ var home_team_name := "SERBIA"
 var away_team_name := "SPAIN"
 var home_colors: Array = [Color("#d92735"), Color("#174b9b"), Color("#f4f4f4")]
 var away_colors: Array = [Color("#e52d38"), Color("#f2c230"), Color("#f4f4f4")]
+var shot_meter: ProgressBar
+var shot_meter_label: Label
+var shot_meter_phase := 0.0
+var perfect_shot := false
+var block_active := false
+var block_button_ref: Button
+var switch_button_ref: Button
+var difficulty := 2
+var difficulty_names := ["ROOKIE", "AMATEUR", "PRO", "ALL-STAR", "CHAMPION"]
+var ai_clock := 0.0
 
 func _ready() -> void:
     if get_tree().has_meta("selected_team_name"):
@@ -74,6 +84,13 @@ func _process(delta: float) -> void:
             score_home, score_away, away_team_name
         ]
     match_time += delta
+    shot_meter_phase = fposmod(match_time * 0.82, 1.0)
+    if shot_meter:
+        shot_meter.value = shot_meter_phase * 100.0
+        var in_green := shot_meter_phase >= 0.72 and shot_meter_phase <= 0.84
+        var in_yellow := shot_meter_phase >= 0.48 and shot_meter_phase < 0.72
+        shot_meter.modulate = Color("#58f09a") if in_green else (Color("#f4d45a") if in_yellow else Color("#e66b6b"))
+    _update_match_ai(delta)
     _animate_players()
     _update_camera()
     _try_pick_up_ball()
@@ -92,9 +109,9 @@ func _process(delta: float) -> void:
                 action_label.text = "POSSESSION"
         ball_velocity.y -= 5.5 * delta
         if away_goalie and match_ball.position.z < -10.5 and match_ball.position.z > -14.5:
-            var keeper_target := clampf(match_ball.position.x, -1.35, 1.35)
+            var keeper_target := clampf(match_ball.position.x, -2.0, 2.0)
             away_goalie.position.x = move_toward(away_goalie.position.x, keeper_target, 5.0 * delta)
-            if absf(match_ball.position.x - away_goalie.position.x) < 0.95 and match_ball.position.y < 2.4:
+            if not perfect_shot and absf(match_ball.position.x - away_goalie.position.x) < 1.15 and match_ball.position.y < 2.8:
                 ball_velocity = Vector3(-ball_velocity.x * 0.45, 2.8, 5.0)
                 match_ball.position.z = -10.4
                 if action_label:
@@ -433,13 +450,14 @@ func _make_goal(pos: Vector3) -> void:
     var goal_root := Node3D.new()
     goal_root.position = pos
     add_child(goal_root)
-    _box(goal_root, Vector3(3.0, 0.16, 0.16), Vector3(0, 1.05, 0), frame_color)
-    _box(goal_root, Vector3(0.16, 1.05, 0.16), Vector3(-1.42, 0.53, 0), frame_color)
-    _box(goal_root, Vector3(0.16, 1.05, 0.16), Vector3(1.42, 0.53, 0), frame_color)
-    for x in [-1.35, -0.9, -0.45, 0.0, 0.45, 0.9, 1.35]:
-        _box(goal_root, Vector3(0.025, 1.0, 0.025), Vector3(x, 0.53, -0.48 * z_sign), Color("#d7e1e6"))
-    for y in [0.2, 0.55, 0.9]:
-        _box(goal_root, Vector3(2.7, 0.025, 0.025), Vector3(0, y * 0.91, -0.48 * z_sign), Color("#d7e1e6"))
+    # Larger, regulation-proportioned floating goal frame (approx. 3 m wide).
+    _box(goal_root, Vector3(4.5, 0.18, 0.18), Vector3(0, 1.55, 0), frame_color)
+    _box(goal_root, Vector3(0.18, 1.55, 0.18), Vector3(-2.16, 0.78, 0), frame_color)
+    _box(goal_root, Vector3(0.18, 1.55, 0.18), Vector3(2.16, 0.78, 0), frame_color)
+    for x in range(-4, 5):
+        _box(goal_root, Vector3(0.025, 1.48, 0.025), Vector3(float(x) * 0.52, 0.78, -0.62 * z_sign), Color("#d7e1e6"))
+    for y in [0.25, 0.55, 0.85, 1.15, 1.45]:
+        _box(goal_root, Vector3(4.3, 0.025, 0.025), Vector3(0, y, -0.62 * z_sign), Color("#d7e1e6"))
 
 func _build_players() -> void:
     var home_positions := [
@@ -728,24 +746,159 @@ func _build_pass_button() -> void:
     layer.add_child(pickup_button_ref)
 
     _build_virtual_joystick(layer)
+    _build_shot_meter(layer)
+    _build_extra_action_buttons(layer)
+
+func _build_shot_meter(layer: CanvasLayer) -> void:
+    shot_meter_label = Label.new()
+    shot_meter_label.name = "ShotTimingLabel"
+    shot_meter_label.text = "SHOT TIMING  •  RELEASE ON GREEN"
+    shot_meter_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    shot_meter_label.add_theme_font_size_override("font_size", 13)
+    shot_meter_label.add_theme_color_override("font_color", Color("#ffffff"))
+    shot_meter_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    shot_meter_label.offset_left = -330
+    shot_meter_label.offset_top = -126
+    shot_meter_label.offset_right = -118
+    shot_meter_label.offset_bottom = -104
+    layer.add_child(shot_meter_label)
+
+    shot_meter = ProgressBar.new()
+    shot_meter.name = "ShotTimingMeter"
+    shot_meter.min_value = 0
+    shot_meter.max_value = 100
+    shot_meter.value = 0
+    shot_meter.show_percentage = false
+    shot_meter.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    shot_meter.offset_left = -330
+    shot_meter.offset_top = -100
+    shot_meter.offset_right = -118
+    shot_meter.offset_bottom = -82
+    var bg := StyleBoxFlat.new()
+    bg.bg_color = Color("#7d3139")
+    bg.set_corner_radius_all(7)
+    shot_meter.add_theme_stylebox_override("background", bg)
+    var fill := StyleBoxFlat.new()
+    fill.bg_color = Color("#f0d44b")
+    fill.set_corner_radius_all(7)
+    shot_meter.add_theme_stylebox_override("fill", fill)
+    layer.add_child(shot_meter)
+
+func _build_extra_action_buttons(layer: CanvasLayer) -> void:
+    switch_button_ref = Button.new()
+    switch_button_ref.name = "SwitchButton"
+    switch_button_ref.text = "SWITCH"
+    switch_button_ref.custom_minimum_size = Vector2(76, 76)
+    switch_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    switch_button_ref.offset_left = 22
+    switch_button_ref.offset_top = -174
+    switch_button_ref.offset_right = 98
+    switch_button_ref.offset_bottom = -98
+    _style_round_button(switch_button_ref, Color("#426b9b"))
+    switch_button_ref.pressed.connect(_switch_player)
+    layer.add_child(switch_button_ref)
+
+    block_button_ref = Button.new()
+    block_button_ref.name = "BlockButton"
+    block_button_ref.text = "BLOCK"
+    block_button_ref.custom_minimum_size = Vector2(78, 78)
+    block_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    block_button_ref.offset_left = -194
+    block_button_ref.offset_top = -104
+    block_button_ref.offset_right = -116
+    block_button_ref.offset_bottom = -26
+    _style_round_button(block_button_ref, Color("#3d7291"))
+    block_button_ref.button_down.connect(func(): block_active = true)
+    block_button_ref.button_up.connect(func(): block_active = false)
+    layer.add_child(block_button_ref)
+
+    var difficulty_button := Button.new()
+    difficulty_button.name = "DifficultyButton"
+    difficulty_button.text = "AI: " + difficulty_names[difficulty]
+    difficulty_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+    difficulty_button.offset_left = 24
+    difficulty_button.offset_top = 142
+    difficulty_button.offset_right = 170
+    difficulty_button.offset_bottom = 180
+    difficulty_button.pressed.connect(_cycle_difficulty.bind(difficulty_button))
+    layer.add_child(difficulty_button)
+
+func _cycle_difficulty(button: Button) -> void:
+    difficulty = posmod(difficulty + 1, difficulty_names.size())
+    button.text = "AI: " + difficulty_names[difficulty]
+
+func _switch_player() -> void:
+    if home_players.is_empty():
+        return
+    var candidates: Array[Node3D] = []
+    for p in home_players:
+        if p != home_goalie:
+            candidates.append(p)
+    var current_index := candidates.find(controlled_player)
+    var next_index := (current_index + 1) % candidates.size()
+    controlled_player = candidates[next_index]
+    if action_label:
+        action_label.text = "CONTROL: PLAYER %d" % (home_players.find(controlled_player) + 1)
+
+func _update_match_ai(delta: float) -> void:
+    ai_clock += delta
+    var ball_pos := match_ball.position if match_ball else Vector3.ZERO
+    var home_attacking := has_ball or (ball_in_flight and ball_velocity.z < 0.0)
+    var skill := float(difficulty + 1) / 5.0
+    for i in range(home_players.size() - 1):
+        var p := home_players[i]
+        if p == controlled_player:
+            continue
+        var lane := float(i - 2) * 2.5
+        var target := Vector3(lane, 0.0, -5.0 + absf(lane) * 0.35) if home_attacking else Vector3(lane, 0.0, 5.0 + absf(lane) * 0.25)
+        if has_ball and p.global_position.distance_to(ball_pos) < 4.0:
+            target = Vector3(lane, 0.0, -7.0)
+        p.position = p.position.move_toward(target, (1.0 + skill * 1.7) * delta)
+    for i in range(away_players.size() - 1):
+        var p := away_players[i]
+        var lane := float(i - 2) * 2.4
+        var target := Vector3(lane, 0.0, -5.5 - absf(lane) * 0.25) if home_attacking else Vector3(lane, 0.0, 6.0 + absf(lane) * 0.3)
+        if home_attacking:
+            var defend_line := Vector3(ball_pos.x * 0.45, 0.0, minf(-2.0, ball_pos.z + 3.2))
+            target = Vector3(lerpf(lane, defend_line.x, 0.45), 0.0, defend_line.z + absf(lane) * 0.12)
+        else:
+            target = Vector3(lerpf(lane, ball_pos.x, skill * 0.55), 0.0, minf(12.0, ball_pos.z + 1.6))
+        p.position = p.position.move_toward(target, (0.9 + skill * 2.2) * delta)
+        if p.position.distance_to(ball_pos) < (1.2 + skill * 0.8) and not home_attacking and not ball_in_flight:
+            if randf() < (0.04 + skill * 0.08) * delta:
+                has_ball = false
+                controlled_player = null
+                ball_in_flight = true
+                match_ball.position = p.position + Vector3(0.5, 1.1, -0.2)
+                ball_velocity = Vector3(0.0, 2.0, 9.0)
+    if block_active and match_ball and ball_in_flight and ball_velocity.z < 0.0:
+        if controlled_player and controlled_player.position.distance_to(match_ball.position) < 2.2 and match_ball.position.y < 2.6:
+            ball_velocity = Vector3(ball_velocity.x * 0.35, 2.5, 5.5)
+            ball_in_flight = true
+            if action_label:
+                action_label.text = "BLOCKED!"
 
 func _on_shoot_button_gui_input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         if event.pressed:
             shoot_button_tracking = true
+            perfect_shot = false
             shoot_button_start = event.position
             get_viewport().set_input_as_handled()
         elif shoot_button_tracking:
             shoot_button_tracking = false
+            perfect_shot = shot_meter_phase >= 0.72 and shot_meter_phase <= 0.84
             _emit_shot_from_swipe(event.position - shoot_button_start)
             get_viewport().set_input_as_handled()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed:
             shoot_button_tracking = true
+            perfect_shot = false
             shoot_button_start = event.position
             get_viewport().set_input_as_handled()
         elif shoot_button_tracking:
             shoot_button_tracking = false
+            perfect_shot = shot_meter_phase >= 0.72 and shot_meter_phase <= 0.84
             _emit_shot_from_swipe(event.position - shoot_button_start)
             get_viewport().set_input_as_handled()
 
@@ -933,6 +1086,11 @@ func _on_shot_requested(shot_type: String) -> void:
         match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
     var shot_height := 2.4
     var shot_speed := 13.0
+    if perfect_shot:
+        shot_speed = 17.0
+        shot_height = 2.0
+        if action_label:
+            action_label.text = "PERFECT RELEASE! POST-GOAL"
     match shot_type:
         "lob":
             shot_height = 5.5
@@ -951,4 +1109,7 @@ func _on_shot_requested(shot_type: String) -> void:
         lateral = -4.0
     elif shot_type == "feint":
         lateral = 3.0
-    ball_velocity = Vector3(lateral, shot_height, -shot_speed)
+    var target_goal := Vector3(0.0, 1.0, -14.7)
+    var shot_origin := match_ball.position
+    var aim := (target_goal - shot_origin).normalized()
+    ball_velocity = Vector3(aim.x * shot_speed + lateral, shot_height, aim.z * shot_speed)
