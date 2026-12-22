@@ -8,19 +8,18 @@ var touch_start := Vector2.ZERO
 var tracking := false
 
 func _unhandled_input(event: InputEvent) -> void:
+    var screen_width := get_viewport().get_visible_rect().size.x
     if event is InputEventScreenTouch:
-        if event.pressed:
+        if event.pressed and event.position.x >= screen_width * 0.5:
             touch_start = event.position
             tracking = true
-        elif tracking:
+        elif not event.pressed and tracking:
             _finish_swipe(event.position)
-    elif event is InputEventScreenDrag and tracking:
-        pass
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-        if event.pressed:
+        if event.pressed and event.position.x >= screen_width * 0.5:
             touch_start = event.position
             tracking = true
-        elif tracking:
+        elif not event.pressed and tracking:
             _finish_swipe(event.position)
 
 func _finish_swipe(end_pos: Vector2) -> void:
