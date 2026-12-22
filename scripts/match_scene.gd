@@ -138,7 +138,7 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
     if event is InputEventScreenTouch:
-        if event.pressed and event.position.x < screen_width * 0.5:
+        if event.pressed and event.position.x < screen_width * 0.5 and not _touch_over_control(event.position):
             move_touch_active = true
             move_touch_index = event.index
             move_origin = event.position
@@ -156,7 +156,7 @@ func _input(event: InputEvent) -> void:
         _update_joystick_knob()
         get_viewport().set_input_as_handled()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-        if event.pressed and event.position.x < screen_width * 0.5:
+        if event.pressed and event.position.x < screen_width * 0.5 and not _touch_over_control(event.position):
             move_touch_active = true
             move_origin = event.position
             move_vector = Vector2.ZERO
@@ -342,9 +342,9 @@ func _build_settings_ui() -> void:
     settings_panel.visible = false
     settings_panel.set_anchors_preset(Control.PRESET_CENTER)
     settings_panel.offset_left = -190
-    settings_panel.offset_top = -125
+    settings_panel.offset_top = -190
     settings_panel.offset_right = 190
-    settings_panel.offset_bottom = 125
+    settings_panel.offset_bottom = 190
     layer.add_child(settings_panel)
 
     var contents := VBoxContainer.new()
@@ -683,6 +683,14 @@ func _build_hud() -> void:
     action_label.add_theme_color_override("font_color", Color("#ffe28a"))
     layer.add_child(action_label)
 
+
+func _touch_over_control(screen_position: Vector2) -> bool:
+    for control in [pass_button_ref, shoot_button_ref, sprint_button_ref, pickup_button_ref]:
+        if control and control.is_visible_in_tree() and control.get_global_rect().has_point(screen_position):
+            return true
+    if settings_panel and settings_panel.visible and settings_panel.get_global_rect().has_point(screen_position):
+        return true
+    return false
 
 func _build_virtual_joystick(layer: CanvasLayer) -> void:
     joystick_base = Panel.new()
