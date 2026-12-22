@@ -174,7 +174,7 @@ func _process(delta: float) -> void:
         controlled_player.position.z = clampf(controlled_player.position.z, -14.0, 14.0)
         if world_move.length() > 0.05:
             # Character's face is modeled toward local -Z; rotate that direction into travel.
-            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(-world_move.x, -world_move.z), 8.0 * delta)
+            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(world_move.x, world_move.z), 8.0 * delta)
 
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
@@ -612,9 +612,24 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         ring.inner_radius = 0.5
         ring.outer_radius = 0.56
         ring.material = _mat(Color("#f4df58"), 0.3, 0.2)
+        marker.name = "ControlMarker"
         marker.mesh = ring
         marker.position.y = 0.05
+        marker.rotation.x = PI * 0.5
         root.add_child(marker)
+
+    # Rotate the complete swimmer rig onto the water surface. Local +Y (head)
+    # becomes world +Z, while the face (-Z) points upward out of the water.
+    var swimmer_visual := Node3D.new()
+    swimmer_visual.name = "SwimmerVisual"
+    root.add_child(swimmer_visual)
+    var visual_children := root.get_children()
+    for child in visual_children:
+        if child == swimmer_visual or child.name == "ControlMarker":
+            continue
+        root.remove_child(child)
+        swimmer_visual.add_child(child)
+    swimmer_visual.rotation.x = PI * 0.5
     return root
 
 func _capsule_part(parent: Node3D, part_name: String, radius: float, height: float, local_pos: Vector3, color: Color) -> MeshInstance3D:
@@ -652,13 +667,13 @@ func _animate_players() -> void:
         var moving := player == controlled_player and move_vector.length() > 0.12
         player.position.y = -0.22 + 0.025 * sin(match_time * 2.1 + float(i))
         if player != controlled_player and move_vector.length() < 0.1:
-            player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
-        var left_arm := player.get_node_or_null("ArmLeft") as Node3D
-        var right_arm := player.get_node_or_null("ArmRight") as Node3D
-        var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
-        var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
-        var left_leg := player.get_node_or_null("LegLeft") as Node3D
-        var right_leg := player.get_node_or_null("LegRight") as Node3D
+            player.rotation.y = PI + 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
+        var left_arm := player.get_node_or_null("SwimmerVisual/ArmLeft") as Node3D
+        var right_arm := player.get_node_or_null("SwimmerVisual/ArmRight") as Node3D
+        var left_elbow := player.get_node_or_null("SwimmerVisual/ArmLeft/Elbow") as Node3D
+        var right_elbow := player.get_node_or_null("SwimmerVisual/ArmRight/Elbow") as Node3D
+        var left_leg := player.get_node_or_null("SwimmerVisual/LegLeft") as Node3D
+        var right_leg := player.get_node_or_null("SwimmerVisual/LegRight") as Node3D
         if moving:
             # Alternating front-crawl recovery and underwater pull, with a continuous flutter kick.
             var phase := match_time * 7.0 + float(i) * 0.35
@@ -724,7 +739,7 @@ func _animate_players() -> void:
     for i in range(away_players.size()):
         var player := away_players[i]
         player.position.y = -0.22 + 0.025 * sin(match_time * 2.0 + float(i) + 1.0)
-        player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(i))
+        player.rotation.y = 0.035 * sin(match_time * 0.9 + float(i))
         var left_arm := player.get_node_or_null("ArmLeft") as Node3D
         var right_arm := player.get_node_or_null("ArmRight") as Node3D
         var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
@@ -1059,7 +1074,7 @@ func _build_hud() -> void:
 
 
 func _touch_over_control(screen_position: Vector2) -> bool:
-    for control in [pass_button_ref, shoot_button_ref, sprint_button_ref, pickup_button_ref]:
+    for control in [pass_button_ref, shoot_button_ref, sprint_button_ref, pickup_button_ref, switch_button_ref, block_button_ref]:
         if control and control.is_visible_in_tree() and control.get_global_rect().has_point(screen_position):
             return true
     if settings_panel and settings_panel.visible and settings_panel.get_global_rect().has_point(screen_position):
@@ -1190,7 +1205,6 @@ func _release_queued_shot() -> void:
         lateral = -4.0
     elif shot_type == "feint":
         lateral = 3.0
-    var target_goal := Vector3(0.0, 1.0, -14.7)
     # Aim toward the goal mouth, with small deliberate variation on non-perfect releases.
     var shot_origin := match_ball.position
     var aim_x := randf_range(-0.65, 0.65) if not perfect_shot else randf_range(-0.12, 0.12)
