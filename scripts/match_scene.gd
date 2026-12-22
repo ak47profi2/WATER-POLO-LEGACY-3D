@@ -13,6 +13,9 @@ var status_label: Label
 var action_label: Label
 var swipe_controller
 var controlled_player: Node3D
+var match_ball: MeshInstance3D
+var ball_velocity := Vector3.ZERO
+var ball_in_flight := false
 var move_touch_active := false
 var move_touch_index := -1
 var move_origin := Vector2.ZERO
@@ -33,6 +36,7 @@ func _ready() -> void:
     _build_hud()
     _build_olympic_venue()
     _build_players()
+    _build_ball()
     swipe_controller = SwipeShotControllerScript.new()
     add_child(swipe_controller)
     swipe_controller.shot_requested.connect(_on_shot_requested)
@@ -44,6 +48,22 @@ func _process(delta: float) -> void:
             home_team_name, int(elapsed) / 60, int(elapsed) % 60,
             score_home, score_away, away_team_name
         ]
+    if ball_in_flight and match_ball:
+        match_ball.position += ball_velocity * delta
+        ball_velocity.y -= 5.5 * delta
+        if match_ball.position.y <= 0.30:
+            match_ball.position.y = 0.30
+            if absf(ball_velocity.y) > 1.0:
+                ball_velocity.y = absf(ball_velocity.y) * 0.28
+            else:
+                ball_velocity.y = 0.0
+                ball_velocity.x *= 0.96
+                ball_velocity.z *= 0.96
+            if Vector2(ball_velocity.x, ball_velocity.z).length() < 0.25:
+                ball_in_flight = false
+        if absf(match_ball.position.x) > 10.0 or absf(match_ball.position.z) > 15.0:
+            ball_in_flight = false
+            ball_velocity = Vector3.ZERO
     if controlled_player and move_vector.length() > 0.05:
         controlled_player.position.x += move_vector.x * move_speed * delta
         controlled_player.position.z += move_vector.y * move_speed * delta
@@ -287,6 +307,22 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         root.add_child(marker)
     return root
 
+func _build_ball() -> void:
+    match_ball = MeshInstance3D.new()
+    match_ball.name = "WaterPoloBall"
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.30
+    sphere.height = 0.60
+    sphere.radial_segments = 24
+    sphere.rings = 12
+    var ball_material := _mat(Color("#f5a623"), 0.28)
+    ball_material.emission_enabled = true
+    ball_material.emission = Color("#8a3c08")
+    sphere.material = ball_material
+    match_ball.mesh = sphere
+    match_ball.position = Vector3(-0.35, 0.34, 6.35)
+    add_child(match_ball)
+
 func _build_hud() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
@@ -312,3 +348,27 @@ func _build_hud() -> void:
 func _on_shot_requested(shot_type: String) -> void:
     if action_label:
         action_label.text = "SHOT: " + shot_type.to_upper()
+    if not match_ball:
+        return
+    ball_in_flight = true
+    var shot_height := 2.4
+    var shot_speed := 13.0
+    match shot_type:
+        "lob":
+            shot_height = 5.5
+            shot_speed = 10.0
+        "water_skip":
+            shot_height = 1.2
+            shot_speed = 15.0
+        "back_shot":
+            shot_height = 3.2
+            shot_speed = 9.0
+        "feint":
+            shot_height = 1.8
+            shot_speed = 7.0
+    var lateral := 0.0
+    if shot_type == "back_shot":
+        lateral = -4.0
+    elif shot_type == "feint":
+        lateral = 3.0
+    ball_velocity = Vector3(lateral, shot_height, -shot_speed)
