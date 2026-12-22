@@ -78,7 +78,8 @@ func _process(delta: float) -> void:
     _update_camera()
     _try_pick_up_ball()
     if has_ball and controlled_player and match_ball:
-        match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
+        # Keep possession visibly in the raised passing hand, clear of the water.
+        match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
     elif ball_in_flight and match_ball:
         match_ball.position += ball_velocity * delta
         if pass_target and match_ball.position.distance_to(pass_target.position + Vector3(0, 0.55, -0.12)) < 0.9:
@@ -133,7 +134,8 @@ func _process(delta: float) -> void:
         controlled_player.position.x = clampf(controlled_player.position.x, -9.2, 9.2)
         controlled_player.position.z = clampf(controlled_player.position.z, -14.0, 14.0)
         if world_move.length() > 0.05:
-            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(world_move.x, world_move.z), 8.0 * delta)
+            # Character's face is modeled toward local -Z; rotate that direction into travel.
+            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(-world_move.x, -world_move.z), 8.0 * delta)
 
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
@@ -591,25 +593,75 @@ func _organic_part(parent: Node3D, part_name: String, local_pos: Vector3, dimens
 func _animate_players() -> void:
     for i in range(home_players.size()):
         var player := home_players[i]
+        var moving := player == controlled_player and move_vector.length() > 0.12
         player.position.y = 0.035 * sin(match_time * 2.1 + float(i))
         if player != controlled_player and move_vector.length() < 0.1:
             player.rotation.y = 0.035 * sin(match_time * 0.8 + float(i) * 1.7)
         var left_arm := player.get_node_or_null("ArmLeft") as Node3D
         var right_arm := player.get_node_or_null("ArmRight") as Node3D
-        if left_arm and right_arm:
-            left_arm.rotation.z = -0.20 + 0.58 * sin(match_time * 2.8 + float(i))
-            right_arm.rotation.z = 0.20 + 0.58 * sin(match_time * 2.8 + float(i) + PI)
-            left_arm.rotation.x = 0.12 * sin(match_time * 2.1 + float(i))
-            right_arm.rotation.x = 0.12 * sin(match_time * 2.1 + float(i) + PI)
+        var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
+        var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
+        if moving:
+            # Alternating front-crawl recovery and underwater pull.
+            var phase := match_time * 7.0 + float(i) * 0.35
+            if left_arm:
+                left_arm.rotation.z = 0.12 + 0.88 * sin(phase)
+                left_arm.rotation.x = 0.34 * cos(phase)
+            if right_arm:
+                right_arm.rotation.z = 0.12 + 0.88 * sin(phase + PI)
+                right_arm.rotation.x = 0.34 * cos(phase + PI)
+            if left_elbow:
+                left_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase))
+            if right_elbow:
+                right_elbow.rotation.z = -0.30 - 0.42 * maxf(0.0, sin(phase + PI))
+            player.rotation.z = 0.045 * sin(phase)
+        elif player == controlled_player and has_ball:
+            # Ready-to-pass pose: right arm lifted with the ball held above the surface.
+            if left_arm:
+                left_arm.rotation.z = -0.08
+                left_arm.rotation.x = 0.08 * sin(match_time * 1.4)
+            if right_arm:
+                right_arm.rotation.z = 1.05
+                right_arm.rotation.x = -0.12
+            if left_elbow:
+                left_elbow.rotation.z = -0.18
+            if right_elbow:
+                right_elbow.rotation.z = -0.48
+            player.rotation.z = 0.0
+        else:
+            # Gentle treading-water motion while waiting for play.
+            var phase_idle := match_time * 2.4 + float(i)
+            if left_arm:
+                left_arm.rotation.z = -0.18 + 0.12 * sin(phase_idle)
+                left_arm.rotation.x = 0.10 * sin(phase_idle)
+            if right_arm:
+                right_arm.rotation.z = 0.18 + 0.12 * sin(phase_idle + PI)
+                right_arm.rotation.x = 0.10 * sin(phase_idle + PI)
+            if left_elbow:
+                left_elbow.rotation.z = -0.12
+            if right_elbow:
+                right_elbow.rotation.z = -0.12
+            player.rotation.z = 0.0
+
     for i in range(away_players.size()):
         var player := away_players[i]
         player.position.y = 0.035 * sin(match_time * 2.0 + float(i) + 1.0)
         player.rotation.y = PI + 0.035 * sin(match_time * 0.9 + float(i))
-        var left_arm := player.get_node_or_null("ArmLeft") as MeshInstance3D
-        var right_arm := player.get_node_or_null("ArmRight") as MeshInstance3D
-        if left_arm and right_arm:
-            left_arm.rotation.z = -0.28 + 0.30 * sin(match_time * 3.0 + float(i) + 1.0)
-            right_arm.rotation.z = 0.28 + 0.30 * sin(match_time * 3.0 + float(i) + PI)
+        var left_arm := player.get_node_or_null("ArmLeft") as Node3D
+        var right_arm := player.get_node_or_null("ArmRight") as Node3D
+        var left_elbow := player.get_node_or_null("ArmLeft/Elbow") as Node3D
+        var right_elbow := player.get_node_or_null("ArmRight/Elbow") as Node3D
+        var phase := match_time * 6.5 + float(i) * 0.4
+        if left_arm:
+            left_arm.rotation.z = 0.10 + 0.82 * sin(phase)
+            left_arm.rotation.x = 0.30 * cos(phase)
+        if right_arm:
+            right_arm.rotation.z = 0.10 + 0.82 * sin(phase + PI)
+            right_arm.rotation.x = 0.30 * cos(phase + PI)
+        if left_elbow:
+            left_elbow.rotation.z = -0.28 - 0.38 * maxf(0.0, sin(phase))
+        if right_elbow:
+            right_elbow.rotation.z = -0.28 - 0.38 * maxf(0.0, sin(phase + PI))
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
@@ -722,7 +774,7 @@ func _pass_ball() -> void:
     has_ball = false
     ball_in_flight = true
     pass_target = target
-    match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
+    match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
     var direction := (target.position + Vector3(0, 0.55, 0) - match_ball.position).normalized()
     ball_velocity = direction * 11.0
     ball_velocity.y += 2.0
@@ -878,7 +930,7 @@ func _on_shot_requested(shot_type: String) -> void:
     pass_target = null
     ball_in_flight = true
     if controlled_player and match_ball:
-        match_ball.position = controlled_player.position + Vector3(0.52, 0.55, -0.12)
+        match_ball.global_position = controlled_player.to_global(Vector3(0.64, 1.12, -0.24))
     var shot_height := 2.4
     var shot_speed := 13.0
     match shot_type:
