@@ -329,7 +329,11 @@ func _set_camera_mode(mode: int) -> void:
     _update_camera()
 
 func _cycle_camera() -> void:
-    _set_camera_mode(camera_mode + 1)
+    var expansion := get_node_or_null("LegacyExpansion")
+    if expansion and expansion.has_method("_cycle_camera"):
+        expansion.call("_cycle_camera")
+    else:
+        _set_camera_mode(camera_mode + 1)
 
 func _toggle_settings() -> void:
     if settings_panel:
