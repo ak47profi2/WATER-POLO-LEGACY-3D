@@ -466,59 +466,70 @@ func _build_players() -> void:
 func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int, is_goalie: bool) -> Node3D:
     var root := Node3D.new()
     root.position = pos
-    root.scale = Vector3.ONE * (0.82 if not is_goalie else 0.76)
+    # More natural adult-athlete proportions; goalkeeper is no longer oversized.
+    root.scale = Vector3.ONE * (0.90 if not is_goalie else 0.88)
     add_child(root)
 
-    # Stylized athletic water-polo body: shoulders, chest, head, cap and arms.
-    # The lower body stays mostly submerged, as in a real match.
-    var torso := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.43
-    capsule.height = 1.05
-    capsule.material = _mat(colors[0])
-    torso.mesh = capsule
-    torso.position.y = 0.43
-    root.add_child(torso)
+    var skin := Color("#b97855")
+    var skin_light := Color("#d0916d")
+    var skin_shadow := Color("#92583f")
+    var suit_color: Color = colors[0]
+    var trim_color: Color = colors[1]
 
-    var chest_band := _box(root, Vector3(0.62, 0.12, 0.48), Vector3(0, 0.48, 0), colors[1])
-    chest_band.rotation_degrees.z = -8
-    var head := MeshInstance3D.new()
-    var head_mesh := SphereMesh.new()
-    head_mesh.radius = 0.27
-    head_mesh.height = 0.54
-    head_mesh.material = _mat(Color("#c98d6a"))
-    head.mesh = head_mesh
-    head.position = Vector3(0, 1.05, 0)
-    root.add_child(head)
-    var neck := _cylinder(root, 0.14, 0.22, Vector3(0, 0.83, 0), Color("#bd805e"))
-    var shorts := _cylinder(root, 0.31, 0.20, Vector3(0, 0.06, 0), Color("#202b38"))
-    shorts.name = "SwimBriefs"
-    for side in [-1.0, 1.0]:
-        var arm := MeshInstance3D.new()
-        var arm_mesh := CapsuleMesh.new()
-        arm_mesh.radius = 0.13
-        arm_mesh.height = 0.68
-        arm_mesh.material = _mat(colors[2])
-        arm.mesh = arm_mesh
-        arm.name = "ArmLeft" if side < 0.0 else "ArmRight"
-        arm.position = Vector3(side * 0.48, 0.42, -0.02)
-        arm.rotation_degrees.z = side * -22.0
-        root.add_child(arm)
+    # Smooth anatomical torso, with a broad shoulder line tapering into the waist.
+    _organic_part(root, "Torso", Vector3(0, 0.58, 0), Vector3(0.43, 0.63, 0.25), skin)
+    _organic_part(root, "Chest", Vector3(0, 0.88, -0.015), Vector3(0.53, 0.34, 0.265), skin_light)
+    _organic_part(root, "PectoralLeft", Vector3(-0.23, 0.91, -0.205), Vector3(0.255, 0.19, 0.105), skin_light)
+    _organic_part(root, "PectoralRight", Vector3(0.23, 0.91, -0.205), Vector3(0.255, 0.19, 0.105), skin_light)
+    _organic_part(root, "Abdomen", Vector3(0, 0.49, -0.015), Vector3(0.34, 0.34, 0.205), skin)
+    _organic_part(root, "ShoulderLeft", Vector3(-0.48, 0.91, 0), Vector3(0.22, 0.23, 0.22), skin)
+    _organic_part(root, "ShoulderRight", Vector3(0.48, 0.91, 0), Vector3(0.22, 0.23, 0.22), skin)
 
-    var cap_color: Color = Color("#f2f4f5") if is_goalie else colors[1]
-    var cap := _cylinder(root, 0.34, 0.18, Vector3(0, 1.34, 0), cap_color)
+    # Swimmer's suit and submerged upper legs.
+    var suit := _organic_part(root, "SwimBriefs", Vector3(0, 0.16, 0.015), Vector3(0.39, 0.20, 0.245), Color("#172536"))
+    suit.rotation.z = -0.02
+    _organic_part(root, "HipLeft", Vector3(-0.20, -0.05, 0.015), Vector3(0.19, 0.34, 0.18), skin_shadow)
+    _organic_part(root, "HipRight", Vector3(0.20, -0.05, 0.015), Vector3(0.19, 0.34, 0.18), skin_shadow)
+
+    # Neck and shaped head, with restrained facial details visible from the broadcast camera.
+    _organic_part(root, "Neck", Vector3(0, 1.16, 0), Vector3(0.16, 0.22, 0.16), skin)
+    _organic_part(root, "Head", Vector3(0, 1.40, -0.005), Vector3(0.235, 0.31, 0.205), skin_light)
+    _organic_part(root, "EarLeft", Vector3(-0.235, 1.40, 0), Vector3(0.055, 0.09, 0.065), skin)
+    _organic_part(root, "EarRight", Vector3(0.235, 1.40, 0), Vector3(0.055, 0.09, 0.065), skin)
+    _organic_part(root, "Nose", Vector3(0, 1.39, -0.205), Vector3(0.045, 0.075, 0.045), skin_shadow)
+    _organic_part(root, "EyeLeft", Vector3(-0.085, 1.47, -0.188), Vector3(0.025, 0.018, 0.012), Color("#30251f"))
+    _organic_part(root, "EyeRight", Vector3(0.085, 1.47, -0.188), Vector3(0.025, 0.018, 0.012), Color("#30251f"))
+    _organic_part(root, "Hairline", Vector3(0, 1.64, 0.005), Vector3(0.225, 0.09, 0.20), Color("#30251f"))
+
+    # Arms are separate animated meshes; forearms and hands add a more human silhouette.
+    var left_arm := _organic_part(root, "ArmLeft", Vector3(-0.57, 0.68, 0.015), Vector3(0.145, 0.34, 0.145), skin)
+    left_arm.rotation.z = -0.22
+    var right_arm := _organic_part(root, "ArmRight", Vector3(0.57, 0.68, 0.015), Vector3(0.145, 0.34, 0.145), skin)
+    right_arm.rotation.z = 0.22
+    _organic_part(root, "ForearmLeft", Vector3(-0.69, 0.39, -0.015), Vector3(0.12, 0.30, 0.12), skin_light)
+    _organic_part(root, "ForearmRight", Vector3(0.69, 0.39, -0.015), Vector3(0.12, 0.30, 0.12), skin_light)
+    _organic_part(root, "HandLeft", Vector3(-0.75, 0.14, -0.025), Vector3(0.105, 0.13, 0.07), skin)
+    _organic_part(root, "HandRight", Vector3(0.75, 0.14, -0.025), Vector3(0.105, 0.13, 0.07), skin)
+
+    # Water-polo cap with ear guards, chin strap and a readable number.
+    var cap_color: Color = Color("#f2f4f5") if is_goalie else trim_color
+    var cap := _cylinder(root, 0.255, 0.16, Vector3(0, 1.66, 0.005), cap_color)
     cap.name = "NumberedWaterPoloCap"
+    _organic_part(root, "CapEarLeft", Vector3(-0.255, 1.57, 0), Vector3(0.075, 0.13, 0.11), cap_color)
+    _organic_part(root, "CapEarRight", Vector3(0.255, 1.57, 0), Vector3(0.075, 0.13, 0.11), cap_color)
+    var strap := _box(root, Vector3(0.035, 0.23, 0.025), Vector3(0, 1.31, -0.18), Color("#e8e1d2"))
+    strap.rotation.z = 0.06
     var cap_number := Label3D.new()
     cap_number.text = str(number + (10 if is_goalie else 0))
     cap_number.font_size = 48
     cap_number.pixel_size = 0.006
-    cap_number.position = Vector3(0, 1.43, 0.27)
+    cap_number.position = Vector3(0, 1.70, -0.255)
     cap_number.billboard = BaseMaterial3D.BILLBOARD_ENABLED
     cap_number.modulate = Color("#132638")
     root.add_child(cap_number)
 
     if is_goalie:
-        _cylinder(root, 0.38, 0.07, Vector3(0, 1.45, 0), Color("#f0c43a"))
+        _cylinder(root, 0.29, 0.055, Vector3(0, 1.76, 0.005), Color("#f0c43a"))
     if is_controlled:
         var marker := MeshInstance3D.new()
         var ring := TorusMesh.new()
@@ -529,6 +540,21 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         marker.position.y = 0.05
         root.add_child(marker)
     return root
+
+func _organic_part(parent: Node3D, part_name: String, local_pos: Vector3, dimensions: Vector3, color: Color) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.5
+    mesh.height = 1.0
+    mesh.radial_segments = 24
+    mesh.rings = 16
+    part.mesh = mesh
+    part.name = part_name
+    part.position = local_pos
+    part.scale = dimensions * 2.0
+    part.material_override = _mat(color)
+    parent.add_child(part)
+    return part
 
 func _animate_players() -> void:
     for i in range(home_players.size()):
