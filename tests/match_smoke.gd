@@ -38,8 +38,8 @@ func _run_match_smoke_test() -> void:
         quit(1)
         return
 
-    var settings := match_root.get_node_or_null("HUD/SettingsPanel") as PanelContainer
-    var camera_button := match_root.get_node_or_null("HUD/SettingsPanel/VBoxContainer/CameraModeButton") as Button
+    var settings := match_root.find_child("SettingsPanel", true, false) as PanelContainer
+    var camera_button := match_root.find_child("CameraModeButton", true, false) as Button
     if settings == null or camera_button == null:
         push_error("SMOKE TEST FAILED: settings panel or camera mode control is missing")
         quit(1)
