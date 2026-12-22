@@ -35,6 +35,15 @@ var move_touch_index := -1
 var move_origin := Vector2.ZERO
 var move_vector := Vector2.ZERO
 var move_speed := 4.0
+var sprint_active := false
+var joystick_base: Panel
+var joystick_knob: Panel
+var pass_button_ref: Button
+var shoot_button_ref: Button
+var sprint_button_ref: Button
+var pickup_button_ref: Button
+var control_scale := 1.0
+var control_opacity := 0.88
 var home_team_name := "SERBIA"
 var away_team_name := "SPAIN"
 var home_colors: Array = [Color("#d92735"), Color("#174b9b"), Color("#f4f4f4")]
@@ -112,10 +121,19 @@ func _process(delta: float) -> void:
         if absf(match_ball.position.x) > 10.0 or absf(match_ball.position.z) > 15.0:
             ball_in_flight = false
     if controlled_player and move_vector.length() > 0.05:
-        controlled_player.position.x += move_vector.x * move_speed * delta
-        controlled_player.position.z += move_vector.y * move_speed * delta
+        var camera_right := broadcast_camera.global_transform.basis.x
+        var camera_forward := -broadcast_camera.global_transform.basis.z
+        camera_right.y = 0.0
+        camera_forward.y = 0.0
+        camera_right = camera_right.normalized()
+        camera_forward = camera_forward.normalized()
+        var world_move := (camera_right * move_vector.x + camera_forward * -move_vector.y).limit_length(1.0)
+        var speed := move_speed * (1.55 if sprint_active else 1.0)
+        controlled_player.position += world_move * speed * delta
         controlled_player.position.x = clampf(controlled_player.position.x, -9.2, 9.2)
         controlled_player.position.z = clampf(controlled_player.position.z, -14.0, 14.0)
+        if world_move.length() > 0.05:
+            controlled_player.rotation.y = lerp_angle(controlled_player.rotation.y, atan2(world_move.x, world_move.z), 8.0 * delta)
 
 func _input(event: InputEvent) -> void:
     var screen_width := get_viewport().get_visible_rect().size.x
@@ -125,27 +143,33 @@ func _input(event: InputEvent) -> void:
             move_touch_index = event.index
             move_origin = event.position
             move_vector = Vector2.ZERO
+            _show_joystick(event.position)
             get_viewport().set_input_as_handled()
         elif not event.pressed and move_touch_active and event.index == move_touch_index:
             move_touch_active = false
             move_touch_index = -1
             move_vector = Vector2.ZERO
+            _hide_joystick()
             get_viewport().set_input_as_handled()
     elif event is InputEventScreenDrag and move_touch_active and event.index == move_touch_index:
         move_vector = ((event.position - move_origin) / move_sensitivity).limit_length(1.0)
+        _update_joystick_knob()
         get_viewport().set_input_as_handled()
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
         if event.pressed and event.position.x < screen_width * 0.5:
             move_touch_active = true
             move_origin = event.position
             move_vector = Vector2.ZERO
+            _show_joystick(event.position)
             get_viewport().set_input_as_handled()
         elif not event.pressed and move_touch_active:
             move_touch_active = false
             move_vector = Vector2.ZERO
+            _hide_joystick()
             get_viewport().set_input_as_handled()
     elif event is InputEventMouseMotion and move_touch_active and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
-        move_vector = ((event.position - move_origin) / 85.0).limit_length(1.0)
+        move_vector = ((event.position - move_origin) / move_sensitivity).limit_length(1.0)
+        _update_joystick_knob()
         get_viewport().set_input_as_handled()
 
 func _team_colors(team_name: String) -> Array:
@@ -273,21 +297,21 @@ func _update_camera() -> void:
     if broadcast_camera == null:
         return
     if camera_mode == 0:
-        broadcast_camera.position = Vector3(19.0, 10.5, 0.0)
-        broadcast_camera.look_at(Vector3(0.0, 0.2, 0.0), Vector3.UP)
-    elif controlled_player:
-        var basis := controlled_player.global_transform.basis
-        var target_position := controlled_player.global_position + basis * Vector3(0.0, 4.1, 6.2)
-        var look_target := controlled_player.global_position + basis * Vector3(0.0, 1.0, -5.0)
-        broadcast_camera.global_position = broadcast_camera.global_position.lerp(target_position, 0.12)
-        broadcast_camera.look_at(look_target, Vector3.UP)
+        # Broadcast angle: closer to the pool, with the whole tactical shape readable.
+        broadcast_camera.position = Vector3(16.5, 9.2, 0.0)
+        broadcast_camera.look_at(Vector3(0.0, 0.25, 0.0), Vector3.UP)
+    else:
+        # Goal-end camera: fixed behind our own goal, looking down the pool.
+        var goal_view := Vector3(0.0, 11.5, 22.0)
+        broadcast_camera.position = broadcast_camera.position.lerp(goal_view, 0.10)
+        broadcast_camera.look_at(Vector3(0.0, 0.45, 1.0), Vector3.UP)
     if not broadcast_camera.current:
         broadcast_camera.make_current()
 
 func _set_camera_mode(mode: int) -> void:
     camera_mode = posmod(mode, 2)
     if camera_mode_button:
-        camera_mode_button.text = "CAMERA: BROADCAST" if camera_mode == 0 else "CAMERA: PLAYER"
+        camera_mode_button.text = "CAMERA: BROADCAST" if camera_mode == 0 else "CAMERA: OWN GOAL"
     _update_camera()
 
 func _cycle_camera() -> void:
@@ -350,6 +374,30 @@ func _build_settings_ui() -> void:
     sensitivity.value = move_sensitivity
     sensitivity.value_changed.connect(func(value: float): move_sensitivity = value)
     contents.add_child(sensitivity)
+
+    var scale_label := Label.new()
+    scale_label.text = "BUTTON SIZE"
+    scale_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    contents.add_child(scale_label)
+    var scale_slider := HSlider.new()
+    scale_slider.min_value = 0.75
+    scale_slider.max_value = 1.35
+    scale_slider.step = 0.05
+    scale_slider.value = control_scale
+    scale_slider.value_changed.connect(_set_control_scale)
+    contents.add_child(scale_slider)
+
+    var opacity_label := Label.new()
+    opacity_label.text = "BUTTON OPACITY"
+    opacity_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    contents.add_child(opacity_label)
+    var opacity_slider := HSlider.new()
+    opacity_slider.min_value = 0.35
+    opacity_slider.max_value = 1.0
+    opacity_slider.step = 0.05
+    opacity_slider.value = control_opacity
+    opacity_slider.value_changed.connect(_set_control_opacity)
+    contents.add_child(opacity_slider)
 
     var close := Button.new()
     close.text = "RESUME MATCH"
@@ -473,6 +521,7 @@ func _animate_players() -> void:
 
 func _build_pass_button() -> void:
     var pass_button := Button.new()
+    pass_button_ref = pass_button
     pass_button.name = "PassButton"
     pass_button.text = "PASS"
     pass_button.add_theme_font_size_override("font_size", 22)
@@ -489,6 +538,7 @@ func _build_pass_button() -> void:
     layer.add_child(pass_button)
 
     var shoot_button := Button.new()
+    shoot_button_ref = shoot_button
     shoot_button.name = "ShootButton"
     shoot_button.text = "SHOOT\nTAP / SWIPE"
     shoot_button.add_theme_font_size_override("font_size", 19)
@@ -501,6 +551,35 @@ func _build_pass_button() -> void:
     shoot_button.mouse_filter = Control.MOUSE_FILTER_STOP
     shoot_button.gui_input.connect(_on_shoot_button_gui_input)
     layer.add_child(shoot_button)
+
+    sprint_button_ref = Button.new()
+    sprint_button_ref.name = "SprintButton"
+    sprint_button_ref.text = "SPRINT"
+    sprint_button_ref.add_theme_font_size_override("font_size", 18)
+    sprint_button_ref.custom_minimum_size = Vector2(112, 58)
+    sprint_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    sprint_button_ref.offset_left = 155
+    sprint_button_ref.offset_top = -94
+    sprint_button_ref.offset_right = 267
+    sprint_button_ref.offset_bottom = -30
+    sprint_button_ref.button_down.connect(func(): sprint_active = true)
+    sprint_button_ref.button_up.connect(func(): sprint_active = false)
+    layer.add_child(sprint_button_ref)
+
+    pickup_button_ref = Button.new()
+    pickup_button_ref.name = "PickupButton"
+    pickup_button_ref.text = "PICK UP"
+    pickup_button_ref.add_theme_font_size_override("font_size", 17)
+    pickup_button_ref.custom_minimum_size = Vector2(112, 54)
+    pickup_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+    pickup_button_ref.offset_left = 22
+    pickup_button_ref.offset_top = -158
+    pickup_button_ref.offset_right = 134
+    pickup_button_ref.offset_bottom = -98
+    pickup_button_ref.pressed.connect(_try_pick_up_ball)
+    layer.add_child(pickup_button_ref)
+
+    _build_virtual_joystick(layer)
 
 func _on_shoot_button_gui_input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
@@ -603,6 +682,68 @@ func _build_hud() -> void:
     action_label.add_theme_font_size_override("font_size", 18)
     action_label.add_theme_color_override("font_color", Color("#ffe28a"))
     layer.add_child(action_label)
+
+
+func _build_virtual_joystick(layer: CanvasLayer) -> void:
+    joystick_base = Panel.new()
+    joystick_base.name = "VirtualJoystickBase"
+    joystick_base.visible = false
+    joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var base_style := StyleBoxFlat.new()
+    base_style.bg_color = Color(0.75, 0.88, 0.96, 0.22)
+    base_style.border_color = Color(0.85, 0.95, 1.0, 0.65)
+    base_style.set_border_width_all(2)
+    base_style.set_corner_radius_all(64)
+    joystick_base.add_theme_stylebox_override("panel", base_style)
+    joystick_base.size = Vector2(132, 132)
+    layer.add_child(joystick_base)
+
+    joystick_knob = Panel.new()
+    joystick_knob.name = "VirtualJoystickKnob"
+    joystick_knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    var knob_style := StyleBoxFlat.new()
+    knob_style.bg_color = Color(0.88, 0.96, 1.0, 0.78)
+    knob_style.set_corner_radius_all(40)
+    joystick_knob.add_theme_stylebox_override("panel", knob_style)
+    joystick_knob.size = Vector2(58, 58)
+    layer.add_child(joystick_knob)
+    joystick_knob.visible = false
+
+func _show_joystick(screen_position: Vector2) -> void:
+    if joystick_base == null or joystick_knob == null:
+        return
+    joystick_base.position = screen_position - joystick_base.size * 0.5
+    joystick_knob.position = screen_position - joystick_knob.size * 0.5
+    joystick_base.visible = true
+    joystick_knob.visible = true
+
+func _update_joystick_knob() -> void:
+    if joystick_knob == null:
+        return
+    joystick_knob.position = move_origin + move_vector * 48.0 - joystick_knob.size * 0.5
+
+func _hide_joystick() -> void:
+    if joystick_base:
+        joystick_base.visible = false
+    if joystick_knob:
+        joystick_knob.visible = false
+
+func _set_control_scale(value: float) -> void:
+    control_scale = value
+    if pass_button_ref:
+        pass_button_ref.scale = Vector2.ONE * value
+    if shoot_button_ref:
+        shoot_button_ref.scale = Vector2.ONE * value
+    if sprint_button_ref:
+        sprint_button_ref.scale = Vector2.ONE * value
+    if pickup_button_ref:
+        pickup_button_ref.scale = Vector2.ONE * value
+
+func _set_control_opacity(value: float) -> void:
+    control_opacity = value
+    for control in [pass_button_ref, shoot_button_ref, sprint_button_ref, pickup_button_ref]:
+        if control:
+            control.modulate.a = value
 
 func _on_shot_requested(shot_type: String) -> void:
     if not match_ball:
