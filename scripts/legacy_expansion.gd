@@ -58,25 +58,27 @@ func _build_expansion_hud() -> void:
         return
     camera_button = Button.new()
     camera_button.name = "CameraModesButton"
-    camera_button.text = "CAM: BROADCAST"
-    camera_button.add_theme_font_size_override("font_size", 15)
+    camera_button.text = "CAM"
+    camera_button.add_theme_font_size_override("font_size", 13)
     camera_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-    camera_button.offset_left = -210
+    camera_button.offset_left = -208
     camera_button.offset_top = 18
-    camera_button.offset_right = -102
-    camera_button.offset_bottom = 66
+    camera_button.offset_right = -152
+    camera_button.offset_bottom = 74
+    _style_round_button(camera_button, Color("#244c63"))
     camera_button.pressed.connect(_cycle_camera)
     layer.add_child(camera_button)
 
     pause_button = Button.new()
     pause_button.name = "PauseButton"
     pause_button.text = "Ⅱ"
-    pause_button.add_theme_font_size_override("font_size", 22)
+    pause_button.add_theme_font_size_override("font_size", 20)
     pause_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-    pause_button.offset_left = -88
+    pause_button.offset_left = -142
     pause_button.offset_top = 18
-    pause_button.offset_right = -22
-    pause_button.offset_bottom = 66
+    pause_button.offset_right = -86
+    pause_button.offset_bottom = 74
+    _style_round_button(pause_button, Color("#244c63"))
     pause_button.pressed.connect(_toggle_pause)
     layer.add_child(pause_button)
 
@@ -85,11 +87,12 @@ func _build_expansion_hud() -> void:
     stamina_label.text = "STAMINA  100%"
     stamina_label.add_theme_font_size_override("font_size", 14)
     stamina_label.add_theme_color_override("font_color", Color("#e8f7ff"))
-    stamina_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-    stamina_label.offset_left = 22
-    stamina_label.offset_top = -218
-    stamina_label.offset_right = 190
-    stamina_label.offset_bottom = -194
+    stamina_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+    stamina_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    stamina_label.offset_left = -310
+    stamina_label.offset_top = -76
+    stamina_label.offset_right = -120
+    stamina_label.offset_bottom = -52
     layer.add_child(stamina_label)
 
     stamina_bar = ProgressBar.new()
@@ -98,11 +101,20 @@ func _build_expansion_hud() -> void:
     stamina_bar.max_value = 100
     stamina_bar.value = 100
     stamina_bar.show_percentage = false
-    stamina_bar.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-    stamina_bar.offset_left = 22
-    stamina_bar.offset_top = -192
-    stamina_bar.offset_right = 190
-    stamina_bar.offset_bottom = -180
+    stamina_bar.custom_minimum_size = Vector2(190, 18)
+    stamina_bar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    stamina_bar.offset_left = -310
+    stamina_bar.offset_top = -50
+    stamina_bar.offset_right = -120
+    stamina_bar.offset_bottom = -30
+    var stamina_bg := StyleBoxFlat.new()
+    stamina_bg.bg_color = Color("#18364a")
+    stamina_bg.set_corner_radius_all(8)
+    stamina_bar.add_theme_stylebox_override("background", stamina_bg)
+    var stamina_fill := StyleBoxFlat.new()
+    stamina_fill.bg_color = Color("#42d68b")
+    stamina_fill.set_corner_radius_all(8)
+    stamina_bar.add_theme_stylebox_override("fill", stamina_fill)
     layer.add_child(stamina_bar)
 
     var mode_label := Label.new()
@@ -158,15 +170,34 @@ func _build_expansion_hud() -> void:
     menu.pressed.connect(_exit_to_menu)
     pause_contents.add_child(menu)
 
+func _style_round_button(button: Button, color: Color) -> void:
+    for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+        var style := StyleBoxFlat.new()
+        style.bg_color = color if state != "disabled" else color.darkened(0.45)
+        if state == "hover":
+            style.bg_color = color.lightened(0.16)
+        elif state == "pressed":
+            style.bg_color = color.darkened(0.18)
+        style.border_color = Color(0.82, 0.94, 1.0, 0.8)
+        style.set_border_width_all(2)
+        style.set_corner_radius_all(64)
+        button.add_theme_stylebox_override(state, style)
+    button.add_theme_color_override("font_color", Color.WHITE)
+    button.add_theme_color_override("font_hover_color", Color.WHITE)
+    button.add_theme_color_override("font_pressed_color", Color.WHITE)
+
 func _cycle_camera() -> void:
     _set_camera(camera_index + 1)
 
 func _set_camera(index: int) -> void:
     camera_index = posmod(index, CAMERA_NAMES.size())
     if camera_button:
-        camera_button.text = "CAM: " + CAMERA_NAMES[camera_index]
+        camera_button.tooltip_text = "CAMERA: " + CAMERA_NAMES[camera_index]
     if host:
         host.set("camera_mode", camera_index)
+        var camera := host.get_node_or_null("BroadcastCamera") as Camera3D
+        if camera:
+            camera.make_current()
         if host.has_method("_update_camera"):
             host.call("_update_camera")
 
@@ -186,7 +217,7 @@ func _layout_hud() -> void:
     if host == null:
         return
     var viewport_size := get_viewport().get_visible_rect().size
-    var scale_factor := clampf(viewport_size.y / 900.0, 0.78, 1.12)
+    var scale_factor := clampf(minf(viewport_size.x / 900.0, viewport_size.y / 520.0), 0.72, 1.12)
     for node_name in ["PassButton", "ShootButton", "SprintButton", "PickupButton"]:
         var control := host.get_node_or_null("HUD/" + node_name) as Control
         if control:
