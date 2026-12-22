@@ -84,6 +84,8 @@ func _start_match() -> void:
         _show_start_error("MATCH SCENE FAILED TO LOAD")
         return
 
+    var selected: Dictionary = TEAMS.TEAMS[selected_team]
+    get_tree().set_meta("selected_team_name", selected.name)
     var error := get_tree().change_scene_to_packed(packed_scene)
     if error != OK:
         push_error("Could not start match. Error: " + str(error))
