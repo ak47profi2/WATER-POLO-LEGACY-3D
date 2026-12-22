@@ -124,10 +124,10 @@ func _cylinder(parent: Node3D, radius: float, height: float, pos: Vector3, color
     return item
 
 func _build_olympic_venue() -> void:
-    var deck := _box(self, Vector3(34, 0.7, 24), Vector3(0, -0.75, 0), Color("#dce4e8"))
+    var deck := _box(self, Vector3(24, 0.7, 34), Vector3(0, -0.75, 0), Color("#dce4e8"))
     deck.name = "OlympicPoolDeck"
-    _box(self, Vector3(30.8, 0.22, 20.8), Vector3(0, -0.27, 0), Color("#087eaa"))
-    var water := _box(self, Vector3(30.0, 0.12, 20.0), Vector3(0, -0.12, 0), Color("#079bc4"))
+    _box(self, Vector3(20.8, 0.22, 30.8), Vector3(0, -0.27, 0), Color("#087eaa"))
+    var water := _box(self, Vector3(20.0, 0.12, 30.0), Vector3(0, -0.12, 0), Color("#079bc4"))
     water.name = "PoolWaterSurface"
 
     # Competition markings: goal lines, 2 m, 5 m and halfway.
@@ -137,9 +137,9 @@ func _build_olympic_venue() -> void:
             line_color = Color("#f3d23b")
         elif absf(z) == 13.0:
             line_color = Color("#e34a4a")
-        _box(self, Vector3(30.0, 0.025, 0.055), Vector3(0, 0.0, z), line_color)
+        _box(self, Vector3(20.0, 0.025, 0.055), Vector3(0, 0.0, z), line_color)
     for x in [-15.0, 15.0]:
-        _box(self, Vector3(0.055, 0.025, 20.0), Vector3(x, 0.0, 0), Color.WHITE)
+        _box(self, Vector3(0.055, 0.025, 30.0), Vector3(x, 0.0, 0), Color.WHITE)
 
     # Floating lane ropes along the long sides, with alternating floats.
     for x in [-10.2, 10.2]:
@@ -157,11 +157,11 @@ func _build_olympic_venue() -> void:
     # Olympic indoor arena seating, lights and roof trusses.
     for side in [-1.0, 1.0]:
         for tier in range(3):
-            _box(self, Vector3(3.2, 0.55, 23.0),
+            _box(self, Vector3(3.2, 0.55, 33.0),
                 Vector3(side * (12.2 + tier * 1.05), 0.45 + tier * 0.62, 0),
                 [Color("#174b72"), Color("#1b5b82"), Color("#287398")][tier])
         for i in range(18):
-            var z := -10.5 + float(i) * 1.23
+            var z := -15.5 + float(i) * 1.82
             var crowd_color := [Color("#f0f3f5"), Color("#e3b94d"), Color("#d85a59"), Color("#4c91b4")][i % 4]
             _box(self, Vector3(0.22, 0.32, 0.22), Vector3(side * 12.0, 2.45, z), crowd_color)
 
@@ -190,9 +190,9 @@ func _build_olympic_venue() -> void:
     # Elevated sideline broadcast camera, framing the entire pool.
     var camera := Camera3D.new()
     camera.name = "BroadcastCamera"
-    camera.position = Vector3(0, 25.5, 27.5)
+    camera.position = Vector3(25.5, 21.5, 7.0)
     camera.look_at(Vector3(0, 0.0, 0), Vector3.UP)
-    camera.fov = 49.0
+    camera.fov = 53.0
     camera.current = true
     add_child(camera)
 
