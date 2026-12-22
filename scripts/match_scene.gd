@@ -300,24 +300,23 @@ func _update_camera() -> void:
         0:
             # Broadcast: tactical view from the long side.
             var broadcast_target := Vector3(0.0, 0.25, 0.0)
-            broadcast_camera.position = broadcast_camera.position.lerp(Vector3(16.5, 9.2, 0.0), 0.16)
+            broadcast_camera.position = Vector3(19.0, 10.5, 0.0)
             broadcast_camera.look_at(broadcast_target, Vector3.UP)
         1:
             # Behind our own goal, looking toward the opposite end.
-            var goal_view := Vector3(0.0, 11.5, 22.0)
-            broadcast_camera.position = broadcast_camera.position.lerp(goal_view, 0.16)
-            broadcast_camera.look_at(Vector3(0.0, 0.45, 1.0), Vector3.UP)
+            broadcast_camera.position = Vector3(0.0, 9.0, 23.5)
+            broadcast_camera.look_at(Vector3(0.0, 0.5, -2.0), Vector3.UP)
         2:
             # Low sideline angle for a broadcast-style close-up.
-            broadcast_camera.position = broadcast_camera.position.lerp(Vector3(20.0, 5.8, 8.0), 0.16)
-            broadcast_camera.look_at(Vector3(0.0, 0.45, -1.0), Vector3.UP)
+            broadcast_camera.position = Vector3(17.5, 5.2, 7.0)
+            broadcast_camera.look_at(Vector3(0.0, 0.55, -1.5), Vector3.UP)
         3:
             # Follow behind the controlled swimmer; movement remains camera-relative.
             if controlled_player:
                 var behind := controlled_player.global_transform.basis.z.normalized()
                 var follow_target := controlled_player.global_position + Vector3(0.0, 0.45, 0.0)
-                var follow_position := controlled_player.global_position + behind * 8.0 + Vector3(0.0, 5.0, 0.0)
-                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.18)
+                var follow_position := controlled_player.global_position + behind * 6.5 + Vector3(0.0, 3.8, 0.0)
+                broadcast_camera.position = broadcast_camera.position.lerp(follow_position, 0.28)
                 broadcast_camera.look_at(follow_target, Vector3.UP)
     if not broadcast_camera.current:
         broadcast_camera.make_current()
@@ -349,6 +348,7 @@ func _build_settings_ui() -> void:
     gear.offset_top = 18
     gear.offset_right = -20
     gear.offset_bottom = 74
+    _style_round_button(gear, Color("#244c63"))
     gear.pressed.connect(_toggle_settings)
     layer.add_child(gear)
 
@@ -550,13 +550,14 @@ func _build_pass_button() -> void:
     pass_button_ref = pass_button
     pass_button.name = "PassButton"
     pass_button.text = "PASS"
-    pass_button.add_theme_font_size_override("font_size", 22)
-    pass_button.custom_minimum_size = Vector2(112, 58)
+    pass_button.add_theme_font_size_override("font_size", 15)
+    pass_button.custom_minimum_size = Vector2(78, 78)
     pass_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-    pass_button.offset_left = -286
-    pass_button.offset_top = -92
-    pass_button.offset_right = -166
-    pass_button.offset_bottom = -28
+    pass_button.offset_left = -96
+    pass_button.offset_top = -190
+    pass_button.offset_right = -18
+    pass_button.offset_bottom = -112
+    _style_round_button(pass_button, Color("#176b83"))
     pass_button.pressed.connect(_pass_ball)
     var layer := get_node_or_null("HUD")
     if layer == null:
@@ -566,14 +567,15 @@ func _build_pass_button() -> void:
     var shoot_button := Button.new()
     shoot_button_ref = shoot_button
     shoot_button.name = "ShootButton"
-    shoot_button.text = "SHOOT\nTAP / SWIPE"
-    shoot_button.add_theme_font_size_override("font_size", 19)
-    shoot_button.custom_minimum_size = Vector2(148, 68)
+    shoot_button.text = "SHOOT"
+    shoot_button.add_theme_font_size_override("font_size", 16)
+    shoot_button.custom_minimum_size = Vector2(94, 94)
     shoot_button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-    shoot_button.offset_left = -158
-    shoot_button.offset_top = -98
-    shoot_button.offset_right = -20
-    shoot_button.offset_bottom = -22
+    shoot_button.offset_left = -104
+    shoot_button.offset_top = -104
+    shoot_button.offset_right = -10
+    shoot_button.offset_bottom = -10
+    _style_round_button(shoot_button, Color("#a83a42"))
     shoot_button.mouse_filter = Control.MOUSE_FILTER_STOP
     shoot_button.gui_input.connect(_on_shoot_button_gui_input)
     layer.add_child(shoot_button)
@@ -581,27 +583,29 @@ func _build_pass_button() -> void:
     sprint_button_ref = Button.new()
     sprint_button_ref.name = "SprintButton"
     sprint_button_ref.text = "SPRINT"
-    sprint_button_ref.add_theme_font_size_override("font_size", 18)
-    sprint_button_ref.custom_minimum_size = Vector2(112, 58)
-    sprint_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-    sprint_button_ref.offset_left = 155
-    sprint_button_ref.offset_top = -94
-    sprint_button_ref.offset_right = 267
-    sprint_button_ref.offset_bottom = -30
+    sprint_button_ref.add_theme_font_size_override("font_size", 13)
+    sprint_button_ref.custom_minimum_size = Vector2(78, 78)
+    sprint_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    sprint_button_ref.offset_left = -96
+    sprint_button_ref.offset_top = -282
+    sprint_button_ref.offset_right = -18
+    sprint_button_ref.offset_bottom = -204
+    _style_round_button(sprint_button_ref, Color("#286a4d"))
     sprint_button_ref.button_down.connect(func(): sprint_active = true)
     sprint_button_ref.button_up.connect(func(): sprint_active = false)
     layer.add_child(sprint_button_ref)
 
     pickup_button_ref = Button.new()
     pickup_button_ref.name = "PickupButton"
-    pickup_button_ref.text = "PICK UP"
-    pickup_button_ref.add_theme_font_size_override("font_size", 17)
-    pickup_button_ref.custom_minimum_size = Vector2(112, 54)
-    pickup_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-    pickup_button_ref.offset_left = 22
-    pickup_button_ref.offset_top = -158
-    pickup_button_ref.offset_right = 134
-    pickup_button_ref.offset_bottom = -98
+    pickup_button_ref.text = "PICK"
+    pickup_button_ref.add_theme_font_size_override("font_size", 14)
+    pickup_button_ref.custom_minimum_size = Vector2(78, 78)
+    pickup_button_ref.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    pickup_button_ref.offset_left = -96
+    pickup_button_ref.offset_top = -374
+    pickup_button_ref.offset_right = -18
+    pickup_button_ref.offset_bottom = -296
+    _style_round_button(pickup_button_ref, Color("#8a6a2c"))
     pickup_button_ref.pressed.connect(_try_pick_up_ball)
     layer.add_child(pickup_button_ref)
 
@@ -761,6 +765,22 @@ func _hide_joystick() -> void:
         joystick_base.visible = false
     if joystick_knob:
         joystick_knob.visible = false
+
+func _style_round_button(button: Button, color: Color) -> void:
+    for state in ["normal", "hover", "pressed", "focus", "disabled"]:
+        var style := StyleBoxFlat.new()
+        style.bg_color = color if state != "disabled" else color.darkened(0.45)
+        if state == "hover":
+            style.bg_color = color.lightened(0.16)
+        elif state == "pressed":
+            style.bg_color = color.darkened(0.18)
+        style.border_color = Color(0.82, 0.94, 1.0, 0.8)
+        style.set_border_width_all(2)
+        style.set_corner_radius_all(64)
+        button.add_theme_stylebox_override(state, style)
+    button.add_theme_color_override("font_color", Color.WHITE)
+    button.add_theme_color_override("font_hover_color", Color.WHITE)
+    button.add_theme_color_override("font_pressed_color", Color.WHITE)
 
 func _set_control_scale(value: float) -> void:
     control_scale = value
