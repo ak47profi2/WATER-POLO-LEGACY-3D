@@ -138,7 +138,7 @@ func _build_olympic_venue() -> void:
         elif absf(z) == 13.0:
             line_color = Color("#e34a4a")
         _box(self, Vector3(20.0, 0.025, 0.055), Vector3(0, 0.0, z), line_color)
-    for x in [-15.0, 15.0]:
+    for x in [-10.0, 10.0]:
         _box(self, Vector3(0.055, 0.025, 30.0), Vector3(x, 0.0, 0), Color.WHITE)
 
     # Floating lane ropes along the long sides, with alternating floats.
@@ -191,10 +191,10 @@ func _build_olympic_venue() -> void:
     var camera := Camera3D.new()
     camera.name = "BroadcastCamera"
     camera.position = Vector3(25.5, 21.5, 7.0)
-    camera.look_at(Vector3(0, 0.0, 0), Vector3.UP)
     camera.fov = 53.0
-    camera.current = true
     add_child(camera)
+    camera.look_at(Vector3(0, 0.0, 0), Vector3.UP)
+    camera.current = true
 
 func _make_goal(pos: Vector3) -> void:
     var frame_color := Color("#f5f7f8")
@@ -256,7 +256,7 @@ func _make_player(pos: Vector3, colors: Array, is_controlled: bool, number: int,
         arm.rotation_degrees.z = side * -22.0
         root.add_child(arm)
 
-    var cap_color: Color = Color("#f2f4f5") if is_goalie else Color(colors[1])
+    var cap_color: Color = Color("#f2f4f5") if is_goalie else colors[1]
     var cap := _cylinder(root, 0.34, 0.18, Vector3(0, 1.02, 0), cap_color)
     cap.name = "NumberedWaterPoloCap"
     var cap_number := Label3D.new()
